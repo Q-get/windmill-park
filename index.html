@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>风车乐园 · 宠物乐园</title>
+<meta name="description" content="风车乐园是一处给小家伙们的地方：三十六块草地、三十六间写着名字的小屋，可以存放它们的照片、影像，也能为它做一座三维模型。">
+<meta name="theme-color" content="#F7F5EA">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233E6B4F'/%3E%3Cg fill='%23F6EFD8'%3E%3Cellipse cx='16' cy='20' rx='6' ry='5'/%3E%3Cellipse cx='9' cy='12.5' rx='2.6' ry='3.2'/%3E%3Cellipse cx='23' cy='12.5' rx='2.6' ry='3.2'/%3E%3Cellipse cx='13' cy='9' rx='2.4' ry='3'/%3E%3Cellipse cx='19' cy='9' rx='2.4' ry='3'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="nav" id="nav">
+  <div class="nav__inner">
+    <a class="brand" href="#/" aria-label="风车乐园 首页">
+      <span class="brand__mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="30" height="30"><g fill="currentColor"><ellipse cx="16" cy="20.5" rx="5.6" ry="4.7"/><ellipse cx="9.4" cy="13.2" rx="2.5" ry="3.1"/><ellipse cx="22.6" cy="13.2" rx="2.5" ry="3.1"/><ellipse cx="13.2" cy="9.6" rx="2.3" ry="2.9"/><ellipse cx="18.8" cy="9.6" rx="2.3" ry="2.9"/></g></svg>
+      </span>
+      <span class="brand__text">
+        <b>风车乐园</b>
+        <i>PET PARADISE</i>
+      </span>
+    </a>
+    <nav class="nav__links" id="navLinks" aria-label="主导航">
+      <a href="#/" data-route="/">首页</a>
+      <a href="#/garden" data-route="/garden">乐园</a>
+      <a href="#/studio" data-route="/studio">模型工坊</a>
+      <a href="#/about" data-route="/about">关于</a>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--ghost btn--sm" href="#/garden">看看草地</a>
+      <a class="btn btn--primary btn--sm" href="#/create">建一间小屋</a>
+      <button class="nav__burger" id="burger" aria-label="菜单" aria-expanded="false" aria-controls="navLinks">
+        <span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="view" class="view" tabindex="-1"></main>
+
+<footer class="foot">
+  <div class="foot__inner">
+    <div class="foot__col foot__col--brand">
+      <a class="brand brand--foot" href="#/">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26"><g fill="currentColor"><ellipse cx="16" cy="20.5" rx="5.6" ry="4.7"/><ellipse cx="9.4" cy="13.2" rx="2.5" ry="3.1"/><ellipse cx="22.6" cy="13.2" rx="2.5" ry="3.1"/><ellipse cx="13.2" cy="9.6" rx="2.3" ry="2.9"/><ellipse cx="18.8" cy="9.6" rx="2.3" ry="2.9"/></g></svg>
+        </span>
+        <span class="brand__text"><b>风车乐园</b><i>PET PARADISE</i></span>
+      </a>
+      <p class="foot__note">三十六个门牌，三十六块草地。<br>愿每一只不在身边的小家伙，都住在一个永远有阳光的地方。</p>
+    </div>
+    <div class="foot__col">
+      <h4>乐园</h4>
+      <a href="#/garden">草地与小屋</a>
+      <a href="#/create">认领一块草地</a>
+      <a href="#/garden">已经住进来的</a>
+    </div>
+    <div class="foot__col">
+      <h4>留下它</h4>
+      <a href="#/studio">模型工坊</a>
+      <a href="#/create">上传照片与影像</a>
+      <a href="#/about">纪念日</a>
+    </div>
+    <div class="foot__col">
+      <h4>关于</h4>
+      <a href="#/about">风车乐园是什么</a>
+      <a href="#/about">隐私与数据</a>
+      <a href="#/about">联系我们</a>
+    </div>
+  </div>
+  <div class="foot__base">
+    <span>© <span id="year"></span> 风车乐园 · Pet Paradise</span>
+    <span class="foot__dot">·</span>
+    <span>前端原型 · 所有数据仅保存在本机浏览器</span>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="overlay" class="overlay" hidden></div>
+<div id="modal" class="modal" hidden role="dialog" aria-modal="true"></div>
+
+<script src="assets/js/scenery.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/pet3d.js"></script>
+<script src="assets/js/photomodel.js"></script>
+<script src="assets/js/photogram.js"></script>
+<script src="assets/js/garden3d.js"></script>
+<script src="assets/js/views.js"></script>
+<script src="assets/js/wizard.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

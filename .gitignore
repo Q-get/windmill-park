@@ -1,0 +1,30 @@
+# ä¸´æ—¶äº§ç‰©
+.chrome-profile/
+.shots/
+.shot.png
+.server.*.log
+*.log
+
+# æœ¬åœ°é‡å»ºæœåŠ¡çš„ä¾èµ–ä¸æƒé‡ï¼ˆä½“ç§¯å¤§ï¼ŒæŒ‰ tools/recon/SETUP.md è‡ªè¡Œå®‰è£…ï¼‰
+tools/recon/lib/
+tools/recon/weights/
+tools/recon/u2net/
+tools/recon/hf/
+tools/recon/TripoSR-main/
+tools/recon/triposr.zip
+tools/recon/*.npz
+tools/recon/*.png
+tools/tmp/
+
+# ç³»ç»Ÿ / ç¼–è¾‘å™¨
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# GitHub token£¨ÓÃÍêÉ¾µô£©
+.token
+
+# Éú³ÉµÄÎÄµµ£¨ÓÉ proposal/build_proposal.py ²ú³ö£©
+proposal/_*.docx

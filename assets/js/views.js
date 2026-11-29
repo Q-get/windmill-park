@@ -979,7 +979,7 @@
         var preview = mr.querySelector('#petPhotoPreview');
         var status = mr.querySelector('#petPhotoStatus');
         var save = mr.querySelector('#savePhotoPet');
-        var pickedBlob = null, pickedName = '', busy = false;
+        var pickedBlob = null, pickedName = '', busy = false, pickedAnalysis = null;
 
         input.addEventListener('change', function () {
           var file = input.files && input.files[0];
@@ -1004,7 +1004,18 @@
               return;
             }
             preview.innerHTML = ''; preview.appendChild(canvas); preview.classList.add('is-on');
-            status.textContent = '这是抠图预览。确认边缘和主体完整后再保存。';
+            var analysis = null;
+            try { analysis = window.PhotoModel ? window.PhotoModel.analyzeSource(canvas) : null; } catch (err2) { analysis = null; }
+            pickedAnalysis = analysis;
+            if (analysis) {
+              var PNAME = { solid: '纯色', patch: '奶牛', tabby: '虎斑', socks: '白袜' };
+              status.innerHTML = '从照片读到：毛色 <b style="color:' + analysis.coat + '">' + analysis.coat.toUpperCase() + '</b>'
+                + (analysis.pattern !== 'solid' ? ' · 花纹 <b style="color:' + analysis.secondary + '">' + analysis.secondary.toUpperCase() + '</b>' : '')
+                + ' · ' + (PNAME[analysis.pattern] || '纯色')
+                + '<br><span style="color:var(--muted)">保存后卡通形象也会换成这个毛色和花纹。</span>';
+            } else {
+              status.textContent = '这是抠图预览。确认边缘和主体完整后再保存。';
+            }
             canvas.toBlob(function (blob) {
               if (!blob) { status.textContent = '透明图片生成失败，请换一张照片再试。'; return; }
               pickedBlob = blob; pickedName = file.name; save.disabled = false;
@@ -1022,7 +1033,23 @@
           busy = true; save.disabled = true; save.textContent = '正在保存…';
           St.addCutout(pickedBlob, pickedName).then(function (meta) {
             var oldId = m.photoPetId;
-            St.update(m.id, { photoPetId: meta.id, appearance: 'photo' });
+            var baseModel = m.model || {
+              species: m.species, body: m.body, coat: m.coat,
+              pattern: m.pattern, collar: m.collar, collarColor: m.collarColor
+            };
+            var nextModel = Object.assign({}, baseModel);
+            if (pickedAnalysis) {
+              nextModel.coat = pickedAnalysis.coat;
+              nextModel.secondary = pickedAnalysis.secondary;
+              nextModel.pattern = pickedAnalysis.pattern;
+            }
+            St.update(m.id, {
+              photoPetId: meta.id,
+              appearance: 'photo',
+              model: nextModel,
+              coat: nextModel.coat,
+              pattern: nextModel.pattern
+            });
             if (oldId && oldId !== meta.id) St.deleteCutout(oldId).catch(function () {});
             close();
             UI.toast('真实照片形象已保存。');

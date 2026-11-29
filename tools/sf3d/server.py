@@ -54,8 +54,8 @@ def do_reconstruct(data):
     cut = R.prepare_rgba(img)
     from cutout import resize_foreground
     cut = resize_foreground(cut, 0.85)
-    v, f = R.reconstruct(model, cut, DEVICE)
-    pos, nor, col = R.normalize_and_flatten(v, f, cut)
+    v, f, albedo = R.reconstruct(model, cut, DEVICE)
+    pos, nor, col = R.normalize_and_flatten(v, f, cut, albedo)
     return {
         'pos': base64.b64encode(pos.tobytes()).decode(),
         'nor': base64.b64encode(nor.tobytes()).decode(),

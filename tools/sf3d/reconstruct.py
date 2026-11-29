@@ -82,11 +82,22 @@ def reconstruct(model, img, device='cuda'):
     v = mesh.v_pos.detach().cpu().numpy().astype(np.float32)
     f = mesh.t_pos_idx.detach().cpu().numpy().astype(np.int64)
 
+    # 模型自己的颜色（albedo 头是 sigmoid 输出，比投影照片好看得多）
+    albedo = None
+    try:
+        with torch.no_grad():
+            pts = torch.tensor(v, device=scene_codes.device)
+            vals = model.query_triplane(pts, scene_codes[0])
+            dec = model.decoder(vals, exclude=['density', 'vertex_offset'])
+        albedo = dec['features'].detach().cpu().numpy().reshape(-1, 3).astype(np.float32)
+    except Exception as e:
+        print('取模型颜色失败，退回照片投影:', e, flush=True)
+
     # SF3D 内部是 Z-up，官方导出前做了这两步旋转；我们跳过导出，得自己补
     import trimesh
     v = trimesh.transform_points(v, trimesh.transformations.rotation_matrix(np.radians(-90), [1, 0, 0]))
     v = trimesh.transform_points(v, trimesh.transformations.rotation_matrix(np.radians(90), [0, 1, 0]))
-    return v, f
+    return v, f, albedo
 
 
 def photo_colors(img, vs, vn):
@@ -131,7 +142,16 @@ def photo_colors(img, vs, vn):
     return np.clip(c, 0, 1).astype(np.float32)
 
 
-def normalize_and_flatten(v, f, img):
+def normalize_and_flatten(v, f, img, albedo=None):
+    # 拉普拉斯平滑：marching tetrahedra 出来的面很块状，磨两遍圆润很多
+    try:
+        import trimesh
+        tm = trimesh.Trimesh(vertices=v, faces=f, process=False)
+        trimesh.smoothing.filter_laplacian(tm, lamb=0.45, iterations=3)
+        v = np.asarray(tm.vertices, dtype=np.float32)
+    except Exception as e:
+        print('平滑跳过:', e, flush=True)
+
     # 平滑法线
     vn = np.zeros_like(v)
     tri = v[f]
@@ -141,7 +161,13 @@ def normalize_and_flatten(v, f, img):
     nn = np.linalg.norm(vn, axis=1, keepdims=True)
     vn = vn / np.maximum(nn, 1e-8)
 
-    col = photo_colors(img, v, vn)
+    if albedo is not None and len(albedo) == len(v):
+        # 模型 albedo 偏灰白，照片投影有真实毛色和五官细节 —— 各取一半
+        a = np.clip(np.power(np.clip(albedo, 0, 1), 1.0 / 1.45), 0, 1).astype(np.float32)
+        p = photo_colors(img, v, vn)
+        col = np.clip(0.45 * a + 0.55 * p, 0, 1).astype(np.float32)
+    else:
+        col = photo_colors(img, v, vn)
 
     # Y 向上、脚底 0、高度 1.5、x/z 居中
     lo, hi = v.min(axis=0), v.max(axis=0)
@@ -172,9 +198,9 @@ def main():
     img = resize_foreground(img, 0.85)
     img.save(os.path.join(BASE, 'last-cut.png'))
     print('重建中（%s）…' % dev, flush=True)
-    v, f = reconstruct(model, img, dev)
+    v, f, albedo = reconstruct(model, img, dev)
     print('网格: %d 顶点 / %d 面' % (len(v), len(f)), flush=True)
-    pos, nor, col = normalize_and_flatten(v, f, img)
+    pos, nor, col = normalize_and_flatten(v, f, img, albedo)
     np.savez_compressed(dst, pos=pos, nor=nor, col=col)
     print('保存', dst, pos.shape, flush=True)
 

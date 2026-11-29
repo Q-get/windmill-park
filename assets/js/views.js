@@ -33,9 +33,10 @@
     var root = document.getElementById('modal');
     var ov = document.getElementById('overlay');
     if (!root || !ov) return;
-    root.innerHTML = `<div class="modal__head"><h3>${esc(opts.title || '')}</h3>
+    root.innerHTML = `<div class="modal__head"><h3 id="modalTitle">${esc(opts.title || '')}</h3>
       <button class="modal__x" aria-label="关闭">${ICO('close', 18)}</button></div>
       <div class="modal__body">${opts.body || ''}</div>`;
+    root.setAttribute('aria-labelledby', 'modalTitle');
     root.hidden = false; ov.hidden = false;
     modalPrev = document.activeElement;
     document.body.style.overflow = 'hidden';
@@ -46,16 +47,25 @@
     if (x) x.onclick = close;
     var f = root.querySelector('input,textarea,select,button:not(.modal__x)');
     if (f) setTimeout(function () { f.focus(); }, 60);
+    root.onkeydown = function (e) {
+      if (e.key !== 'Tab') return;
+      var items = Array.prototype.slice.call(root.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'));
+      if (!items.length) { e.preventDefault(); return; }
+      var first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
     if (opts.onMount) opts.onMount(root, close);
     return root;
   };
   UI.closeModal = function () {
     var root = document.getElementById('modal');
     var ov = document.getElementById('overlay');
-    if (root) { root.hidden = true; root.innerHTML = ''; }
+    if (root) { root.hidden = true; root.innerHTML = ''; root.onkeydown = null; }
     if (ov) { ov.hidden = true; ov.onclick = null; }
     document.body.style.overflow = '';
     if (modalPrev && modalPrev.focus) modalPrev.focus();
+    modalPrev = null;
   };
 
   /** 异步填充照片 / 视频地址 */
@@ -278,7 +288,7 @@
                 <li><i class="mine"></i>你建的小屋 · 屋顶有小旗</li>
                 <li><i class="path"></i>小径、风车与小溪</li>
               </ul>
-              <div class="empty-note">门牌号一经认领永久保留，不会因为时间或续费而改变。</div>
+              <div class="empty-note">门牌号一经认领便固定不变。当前数据只保存在本机，请定期导出完整备份。</div>
             </div>
             <div class="side-panel reveal">
               <h4>已入住 · ${occupied}</h4>
@@ -394,7 +404,7 @@
             <span class="eyebrow">${esc(S.SPECIES_LABEL[m.species] || '')} · ${esc(m.breed || '')}</span>
             <h1>${esc(m.name)}</h1>
             <div class="mem-info__sub">
-              <span class="tag">${ICO('pin', 13)} ${esc(St.plotLabel(m.plot))} · 永久保留</span>
+              <span class="tag">${ICO('pin', 13)} ${esc(St.plotLabel(m.plot))} · 固定门牌</span>
               ${life ? `<span>相伴 ${esc(life)}</span>` : ''}
             </div>
             <div class="mem-info__dates">
@@ -406,6 +416,7 @@
             ${m.epitaph ? `<blockquote class="epitaph">${esc(m.epitaph)}</blockquote>` : '<blockquote class="epitaph">还没有写下想对它说的话。可以慢慢想，它不会催你。</blockquote>'}
             <div class="mem-info__acts">
               <a class="btn btn--primary" href="#/play/${encodeURIComponent(m.id)}">${ICO('paw', 16)} 去草地和它玩</a>
+              <button class="btn btn--ghost" data-photo-pet type="button">${ICO('camera', 16)} 真实照片进草地</button>
               <button class="btn btn--ghost" data-tribute="flower">${ICO('flower', 16)} 送一束花</button>
               <button class="btn btn--ghost" data-tribute="candle">${ICO('candle', 16)} 点一盏灯</button>
               ${m.mine ? `<a class="btn btn--quiet" href="#/create?draft=${encodeURIComponent(m.id)}">${ICO('edit', 15)} 编辑资料</a>` : ''}
@@ -417,7 +428,7 @@
               <div>
                 <div class="cert__t">门牌号</div>
                 <div class="cert__v">${esc(St.plotLabel(m.plot))}</div>
-                <div class="cert__d">${esc(St.fmtDate(m.passing))} 入住 · 永久保留</div>
+                <div class="cert__d">${esc(St.fmtDate(m.passing))} 入住 · 固定门牌</div>
               </div>
             </div>
           </div>
@@ -547,6 +558,10 @@
               glow(t);
               UI.toast('给它点了一盏小灯。');
             }
+            return;
+          }
+          if (e.target.closest('[data-photo-pet]')) {
+            pickPhotoPet(m);
             return;
           }
           if (e.target.closest('[data-upload]')) {
@@ -1063,6 +1078,91 @@
   }
 
   /* =========================================================
+     真实照片宠物 · 单图本地抠图，进入私人草地
+     ========================================================= */
+  function pickPhotoPet(m) {
+    UI.modal({
+      title: '把真实的小猫养在草地上',
+      body: `<p style="line-height:1.9">选择一张主体完整、背景简单的照片。浏览器会在本地抠图，不会上传图片。</p>
+        <p style="line-height:1.8;font-size:12px;color:var(--muted)">这是保留真实照片的 2.5D 形象，不是从单张照片还原完整三维身体。</p>
+        <input id="petPhotoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <label class="photo-pet-drop" for="petPhotoFile">
+          ${ICO('upload', 25)}<b>${m.photoPetId ? '换一张真实照片' : '选择小猫照片'}</b>
+          <span>支持 JPG / PNG / WebP · 不超过 20 MB<br>正面或侧面、四肢尽量完整的效果更好</span>
+        </label>
+        <div class="photo-pet-preview ${m.photoPetId ? 'is-on' : ''}" id="petPhotoPreview">
+          ${m.photoPetId ? `<img data-mid="${esc(m.photoPetId)}" alt="当前真实照片形象">` : ''}
+        </div>
+        <p id="petPhotoStatus" style="min-height:24px;margin-top:12px;font-size:12px;color:var(--muted);line-height:1.7">${m.photoPetId ? '当前已保存一张真实照片。选择新照片后会替换它。' : '还没有选择照片。'}</p>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">
+          <button class="btn btn--ghost" data-close type="button">取消</button>
+          <button class="btn btn--primary" id="savePhotoPet" type="button" disabled>保存并进入草地</button>
+        </div>`,
+      onMount: function (mr, close) {
+        hydrate(mr);
+        var input = mr.querySelector('#petPhotoFile');
+        var preview = mr.querySelector('#petPhotoPreview');
+        var status = mr.querySelector('#petPhotoStatus');
+        var save = mr.querySelector('#savePhotoPet');
+        var pickedBlob = null, pickedName = '', busy = false;
+
+        input.addEventListener('change', function () {
+          var file = input.files && input.files[0];
+          if (!file) return;
+          if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 20 * 1024 * 1024) {
+            UI.toast('请选择 20 MB 以内的 JPG、PNG 或 WebP 图片。');
+            input.value = '';
+            return;
+          }
+          pickedBlob = null; save.disabled = true;
+          preview.classList.remove('is-on'); preview.innerHTML = '';
+          status.textContent = '正在本地识别小猫并清理背景…';
+          var url = URL.createObjectURL(file);
+          var img = new Image();
+          img.onload = function () {
+            var canvas = null;
+            try { canvas = window.Photogram && window.Photogram.cutout(img, 512); } catch (err) { canvas = null; }
+            URL.revokeObjectURL(url);
+            if (!canvas) {
+              status.textContent = '没有清楚识别出主体。请换一张背景更简单、小猫更完整的照片。';
+              preview.classList.remove('is-on');
+              return;
+            }
+            preview.innerHTML = ''; preview.appendChild(canvas); preview.classList.add('is-on');
+            status.textContent = '这是抠图预览。确认边缘和主体完整后再保存。';
+            canvas.toBlob(function (blob) {
+              if (!blob) { status.textContent = '透明图片生成失败，请换一张照片再试。'; return; }
+              pickedBlob = blob; pickedName = file.name; save.disabled = false;
+            }, 'image/png');
+          };
+          img.onerror = function () {
+            URL.revokeObjectURL(url);
+            status.textContent = '这张图片无法读取，请换一张照片。';
+          };
+          img.src = url;
+        });
+
+        save.onclick = function () {
+          if (!pickedBlob || busy) return;
+          busy = true; save.disabled = true; save.textContent = '正在保存…';
+          St.addCutout(pickedBlob, pickedName).then(function (meta) {
+            var oldId = m.photoPetId;
+            St.update(m.id, { photoPetId: meta.id, appearance: 'photo' });
+            if (oldId && oldId !== meta.id) St.deleteCutout(oldId).catch(function () {});
+            close();
+            UI.toast('真实照片形象已保存。');
+            var target = '#/play/' + encodeURIComponent(m.id);
+            if (location.hash === target) UI.reroute(); else location.hash = target;
+          }).catch(function () {
+            busy = false; save.disabled = false; save.textContent = '保存并进入草地';
+            status.textContent = '保存失败。请检查浏览器的本地存储权限后再试。';
+          });
+        };
+      }
+    });
+  }
+
+  /* =========================================================
      草地 · 可走动的实体空间
      ========================================================= */
   function play(route) {
@@ -1079,12 +1179,14 @@
       species: m.species, coat: m.coat, pattern: m.pattern, body: m.body,
       collar: m.collar, collarColor: m.collarColor, material: 'color'
     };
+    var usePhoto = m.appearance === 'photo' && !!m.photoPetId;
     var hintDefault = 'WASD / 方向键 走动 · Shift 跑 · 拖动转视角 · 点它／按钮互动';
 
     var html = `
     <section class="play">
       <div class="play__stage" id="playStage">
         <canvas id="yard" class="play__canvas" aria-label="${esc(m.name)}的草地，可以拖动视角、和它玩"></canvas>
+        <img id="photoPet" class="photo-pet" alt="${esc(m.name)}的真实照片形象" hidden>
         <div class="play__vignette" aria-hidden="true"></div>
 
         <div class="play__top">
@@ -1103,6 +1205,7 @@
           <button class="play__btn" data-act="treat" type="button">${ICO('bone', 19)}<span>零食</span></button>
           <button class="play__btn" data-act="call" type="button">${ICO('arrow', 19)}<span>叫它过来</span></button>
           <button class="play__btn" data-act="pet" type="button">${ICO('paw', 19)}<span>摸摸它</span></button>
+          <button class="play__btn" data-act="${usePhoto ? 'model' : 'photo'}" type="button">${ICO(usePhoto ? 'cube' : 'camera', 19)}<span>${usePhoto ? '卡通形象' : '真实照片'}</span></button>
         </div>
       </div>
     </section>`;
@@ -1114,6 +1217,7 @@
         var statusEl = root.querySelector('#playStatus');
         var hintEl = root.querySelector('#playHint');
         var fxEl = root.querySelector('#playFx');
+        var photoEl = root.querySelector('#photoPet');
         var ballBtn = root.querySelector('[data-act="ball"]');
         var hintTimer = null;
 
@@ -1135,8 +1239,18 @@
           return;
         }
 
+        if (usePhoto && photoEl) {
+          photoEl.onload = function () { photoEl.hidden = false; };
+          photoEl.onerror = function () { photoEl.hidden = true; UI.toast('真实照片读取失败，已保留卡通形象。'); };
+          St.mediaURL(m.photoPetId).then(function (url) {
+            if (!url) { photoEl.hidden = true; UI.toast('没有找到已保存的真实照片，请重新上传。'); return; }
+            photoEl.src = url;
+          });
+        }
+
         var yard = window.Garden3D.create(canvas, {
           model: model,
+          photo: usePhoto ? photoEl : null,
           fx: fxEl,
           onStatus: function (s) { if (statusEl) statusEl.textContent = s; },
           onMode: function () {
@@ -1201,6 +1315,16 @@
           if (!b) return;
           var act = b.getAttribute('data-act');
           clearTimeout(hintTimer);
+          if (act === 'photo') {
+            if (m.photoPetId) { St.update(m.id, { appearance: 'photo' }); location.reload(); }
+            else pickPhotoPet(m);
+            return;
+          }
+          if (act === 'model') {
+            St.update(m.id, { appearance: 'model' });
+            location.reload();
+            return;
+          }
           if (act === 'ball') {
             yard.setMode('ball');
             b.classList.add('is-on');
@@ -1485,8 +1609,17 @@
               <li><b>可以清理</b><p>在小屋底部或浏览器设置里删除数据即可，没有云端副本。</p></li>
             </ul>
           </div>
+          <div class="side-panel" style="margin-top:18px" id="dataSafety">
+            <h4>数据备份与恢复</h4>
+            <p class="fine" style="margin-top:10px">完整备份包含小屋资料、留言、照片、视频、真实照片宠物的透明图和已生成的重建网格。换电脑或清理浏览器前，请先导出。</p>
+            <div class="data-actions">
+              <button class="btn btn--primary" id="exportBackup" type="button">导出完整备份</button>
+              <button class="btn btn--ghost" id="restoreBackup" type="button">恢复备份</button>
+            </div>
+            <input id="restoreFile" type="file" accept="application/json,.json" hidden>
+            <p class="fine" id="backupStatus" role="status" style="margin-top:10px">备份文件只在你选择的保存位置生成，不会上传到网络。</p>
+          </div>
           <div class="side-panel" style="margin-top:18px">
-            <h4>如果要做成真的</h4>
             <ul class="about-list" style="margin-top:14px;border-top:0">
               <li style="padding-top:0"><b>需要后端</b><p>账号体系、对象存储（照片/视频）、门牌登记与实名管理、纪念日提醒。</p></li>
               <li><b>三维重建</b><p>上传 20–40 张多角度照片，用摄影测量或 Gaussian Splatting 重建真实模型，替代现在的参数化形象。</p></li>
@@ -1494,8 +1627,9 @@
             </ul>
           </div>
           <div class="side-panel" style="margin-top:18px">
-            <h4>联系我们</h4>
-            <p class="fine" style="margin-top:10px">hello@windmillpark.example<br>工作日 10:00 – 18:00</p>
+            <h4>项目与反馈</h4>
+            <p class="fine" style="margin-top:10px">这是一个开源原型。可以在 GitHub 查看源码、提交问题或提出改进建议。</p>
+            <a class="btn btn--ghost btn--block" style="margin-top:14px" href="https://github.com/Q-get/windmill-park/issues" target="_blank" rel="noopener noreferrer">在 GitHub 反馈</a>
           </div>
         </aside>
       </div>
@@ -1512,7 +1646,71 @@
       </div>
     </section>`;
 
-    return { html: html, mount: function (root) { hydrate(root); } };
+    return {
+      html: html,
+      mount: function (root) {
+        hydrate(root);
+        var exportBtn = root.querySelector('#exportBackup');
+        var restoreBtn = root.querySelector('#restoreBackup');
+        var fileInput = root.querySelector('#restoreFile');
+        var status = root.querySelector('#backupStatus');
+        if (!exportBtn || !restoreBtn || !fileInput) return;
+
+        exportBtn.addEventListener('click', function () {
+          exportBtn.disabled = true;
+          exportBtn.textContent = '正在整理备份…';
+          status.textContent = '正在读取本地影像。文件较多时，可能需要等待一会儿。';
+          St.exportBackup().then(function (blob) {
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = '风车乐园完整备份_' + new Date().toISOString().slice(0, 10) + '.json';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+            status.textContent = '备份已生成，大小约 ' + (blob.size / 1024 / 1024).toFixed(2) + ' MB。请把它保存在可靠的位置。';
+            UI.toast('完整备份已生成。');
+          }).catch(function (e) {
+            console.warn(e);
+            status.textContent = '备份失败：' + (e.message || '浏览器无法读取本地数据');
+            UI.toast('备份失败，请检查浏览器存储权限。');
+          }).finally(function () {
+            exportBtn.disabled = false;
+            exportBtn.textContent = '导出完整备份';
+          });
+        });
+
+        restoreBtn.addEventListener('click', function () { fileInput.click(); });
+        fileInput.addEventListener('change', function () {
+          var file = fileInput.files && fileInput.files[0];
+          fileInput.value = '';
+          if (!file) return;
+          file.text().then(function (text) { return JSON.parse(text); }).then(function (payload) {
+            UI.modal({
+              title: '恢复完整备份',
+              body: '<p style="line-height:1.95">恢复会替换当前浏览器里的全部小屋资料，并写入备份中的影像。建议先导出当前数据作为备份。</p><p class="fine" style="margin-top:12px">备份文件：' + esc(file.name) + '</p><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:26px"><button class="btn btn--ghost" data-close>取消</button><button class="btn btn--primary" id="confirmRestore">确认恢复</button></div>',
+              onMount: function (mr, close) {
+                var confirm = mr.querySelector('#confirmRestore');
+                confirm.addEventListener('click', function () {
+                  confirm.disabled = true; confirm.textContent = '正在恢复…';
+                  St.importBackup(payload).then(function (count) {
+                    close();
+                    UI.toast('已恢复 ' + count + ' 间小屋。');
+                    location.hash = '#/';
+                  }).catch(function (e) {
+                    console.warn(e);
+                    confirm.disabled = false; confirm.textContent = '重新尝试';
+                    UI.toast(e.message || '恢复失败，当前资料未被替换。');
+                  });
+                });
+              }
+            });
+          }).catch(function (e) {
+            console.warn(e);
+            UI.toast('无法读取这个备份文件，请选择由风车乐园导出的 JSON 文件。');
+          });
+        });
+      }
+    };
   }
 
   window.UI = UI;

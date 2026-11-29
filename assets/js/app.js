@@ -71,7 +71,7 @@
     destroyFn = view._destroy || null;
 
     // 导航高亮
-    var activeMap = { home: 'home', garden: 'garden', memorial: 'garden', studio: 'studio', about: 'about', park: 'garden', play: 'garden' };
+    var activeMap = { home: 'home', garden: 'garden', memorial: 'garden', studio: 'studio', about: 'about', park: 'park', play: 'garden' };
     document.body.classList.toggle('is-play', r.name === 'play' || r.name === 'park');
     var active = activeMap[r.name] || null;
     navLinks.querySelectorAll('a').forEach(function (a) {
@@ -160,6 +160,10 @@
 
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') window.UI.closeModal();
+  });
+
+  window.addEventListener('windmill:store-error', function () {
+    window.UI.toast('保存失败：浏览器存储空间可能不足。请先到「关于 → 数据备份与恢复」导出备份。');
   });
 
   window.addEventListener('hashchange', render);

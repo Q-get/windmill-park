@@ -50,6 +50,7 @@
       return true;
     } catch (e) {
       console.warn('[store] 保存失败', e);
+      window.dispatchEvent(new CustomEvent('windmill:store-error'));
       return false;
     }
   }
@@ -213,6 +214,21 @@
     });
   }
 
+  /** 保存已经抠好的透明 PNG，不再转成 JPEG，避免丢失透明背景 */
+  function addCutout(blob, name) {
+    var id = uid('pet');
+    return idbPut({ id: id, blob: blob, kind: 'pet-cutout', name: name || '', type: 'image/png' }).then(function () {
+      return { id: id, kind: 'pet-cutout', name: name || '' };
+    });
+  }
+
+  function deleteCutout(id) {
+    if (!id) return Promise.resolve();
+    var oldURL = urlCache.get(id);
+    if (oldURL) { URL.revokeObjectURL(oldURL); urlCache.delete(id); }
+    return idbDel(id);
+  }
+
   function mediaURL(id) {
     if (!id) return Promise.resolve('');
     if (urlCache.has(id)) return Promise.resolve(urlCache.get(id));
@@ -226,6 +242,119 @@
 
   function mediaBlob(id) {
     return idbGet(id).then(function (r) { return r && r.blob ? r.blob : null; });
+  }
+
+  /* ---------- 完整备份与恢复 ---------- */
+  function blobToDataURL(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(reader.error || new Error('读取影像失败')); };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function dataURLToBlob(value) {
+    var match = /^data:([^;]+);base64,(.+)$/.exec(String(value || ''));
+    if (!match) throw new Error('备份中的影像格式不正确');
+    var binary = atob(match[2]);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: match[1] || 'application/octet-stream' });
+  }
+
+  function putScanRecord(rec) {
+    return openDB().then(function (db) {
+      if (!db) throw new Error('当前浏览器无法保存重建网格');
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction('scans', 'readwrite');
+        tx.objectStore('scans').put(rec);
+        tx.oncomplete = function () { resolve(rec.id); };
+        tx.onerror = function () { reject(tx.error || new Error('重建网格保存失败')); };
+      });
+    });
+  }
+
+  function exportBackup() {
+    var data = JSON.parse(JSON.stringify(load()));
+    var payload = {
+      format: 'windmill-park-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data: data,
+      media: [],
+      scans: []
+    };
+    var mediaIds = [], scanIds = [];
+    data.memorials.forEach(function (m) {
+      (m.media || []).forEach(function (x) {
+        if (x.kind !== 'card' && x.id && mediaIds.indexOf(x.id) < 0) mediaIds.push(x.id);
+      });
+      if (m.photoPetId && mediaIds.indexOf(m.photoPetId) < 0) mediaIds.push(m.photoPetId);
+      var scanId = m.model && m.model.scanId;
+      if (scanId && scanIds.indexOf(scanId) < 0) scanIds.push(scanId);
+    });
+    var chain = Promise.resolve();
+    mediaIds.forEach(function (id) {
+      chain = chain.then(function () {
+        return idbGet(id).then(function (rec) {
+          if (!rec || !rec.blob) return;
+          return blobToDataURL(rec.blob).then(function (dataURL) {
+            payload.media.push({ id: id, kind: rec.kind, name: rec.name || '', type: rec.type || rec.blob.type, dataURL: dataURL });
+          });
+        });
+      });
+    });
+    scanIds.forEach(function (id) {
+      chain = chain.then(function () {
+        return getScan(id).then(function (geo) {
+          if (!geo) return;
+          payload.scans.push({ id: id, pos: Array.from(geo.pos), nor: Array.from(geo.nor), col: Array.from(geo.col) });
+        });
+      });
+    });
+    return chain.then(function () {
+      return new Blob([JSON.stringify(payload)], { type: 'application/json;charset=utf-8' });
+    });
+  }
+
+  function validateBackup(payload) {
+    if (!payload || payload.format !== 'windmill-park-backup' || payload.version !== 1 || !payload.data || !Array.isArray(payload.data.memorials)) {
+      throw new Error('这不是风车乐园的完整备份文件');
+    }
+    if (!Array.isArray(payload.media || []) || !Array.isArray(payload.scans || [])) throw new Error('备份内容不完整');
+    var ids = {}, plots = {};
+    payload.data.memorials.forEach(function (m) {
+      if (!m || typeof m.id !== 'string' || !m.id || ids[m.id]) throw new Error('备份里有重复或无效的小屋编号');
+      if (typeof m.name !== 'string' || PLOTS.indexOf(m.plot) < 0 || plots[m.plot]) throw new Error('备份里有重复或无效的门牌');
+      ids[m.id] = true; plots[m.plot] = true;
+    });
+    return payload;
+  }
+
+  function importBackup(payload) {
+    validateBackup(payload);
+    var chain = Promise.resolve();
+    (payload.media || []).forEach(function (item) {
+      chain = chain.then(function () {
+        if (!item || !item.id) throw new Error('备份里有无效的影像记录');
+        return idbPut({ id: item.id, blob: dataURLToBlob(item.dataURL), kind: item.kind, name: item.name || '', type: item.type || '' });
+      });
+    });
+    (payload.scans || []).forEach(function (item) {
+      chain = chain.then(function () {
+        if (!item || !item.id || !Array.isArray(item.pos) || !Array.isArray(item.nor) || !Array.isArray(item.col)) throw new Error('备份里的重建网格不完整');
+        return putScanRecord({ id: item.id, pos: new Float32Array(item.pos), nor: new Float32Array(item.nor), col: new Float32Array(item.col) });
+      });
+    });
+    return chain.then(function () {
+      var restored = JSON.parse(JSON.stringify(payload.data));
+      restored.version = 1;
+      restored.seeded = true;
+      cache = restored;
+      if (!save()) throw new Error('浏览器存储空间不足，恢复未完成');
+      return restored.memorials.length;
+    });
   }
 
   /* ---------- 纪念馆 ---------- */
@@ -294,6 +423,7 @@
     var m = get(id);
     if (!m) return;
     (m.media || []).forEach(function (x) { idbDel(x.id); });
+    if (m.photoPetId) idbDel(m.photoPetId);
     db.memorials = db.memorials.filter(function (x) { return x.id !== id; });
     save();
   }
@@ -342,7 +472,11 @@
   /* ---------- 示例数据 ---------- */
   function seed() {
     var data = load();
-    if (data.memorials.length) return data.memorials;
+    if (data.memorials.length) {
+      if (!data.seeded) { data.seeded = true; save(); }
+      return data.memorials;
+    }
+    if (data.seeded) return data.memorials;
 
     var day = 86400000;
     var seeds = [
@@ -454,6 +588,7 @@
       m.story = s.story || [];
       data.memorials.push(m);
     });
+    data.seeded = true;
     save();
     return data.memorials;
   }
@@ -498,11 +633,13 @@
   }
   function anniversary(passing) {
     if (!passing) return null;
-    var p = new Date(passing); if (isNaN(p)) return null;
+    var parts = String(passing).split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return null;
     var now = new Date();
-    var diff = (p.getMonth() - now.getMonth()) * 31 + (p.getDate() - now.getDate());
-    if (diff < 0) diff += 365;
-    return { days: diff, date: (p.getMonth() + 1) + ' 月 ' + p.getDate() + ' 日' };
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var next = new Date(today.getFullYear(), parts[1] - 1, parts[2]);
+    if (next < today) next = new Date(today.getFullYear() + 1, parts[1] - 1, parts[2]);
+    return { days: Math.round((next - today) / 86400000), date: parts[1] + ' 月 ' + parts[2] + ' 日' };
   }
 
   window.Store = {
@@ -519,10 +656,14 @@
     nextFreePlot: nextFreePlot,
     plotState: plotState,
     addMedia: addMedia,
+    addCutout: addCutout,
+    deleteCutout: deleteCutout,
     mediaURL: mediaURL,
     saveScan: saveScan,
     getScan: getScan,
     mediaBlob: mediaBlob,
+    exportBackup: exportBackup,
+    importBackup: importBackup,
     addMediaTo: addMediaTo,
     removeMedia: removeMedia,
     addTribute: addTribute,

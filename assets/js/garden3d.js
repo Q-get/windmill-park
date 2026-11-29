@@ -628,6 +628,7 @@
 
     var statusCb = opts.onStatus || function () {};
     var fxEl = opts.fx || null;
+    var photoEl = opts.photo || null;
     var lastStatus = '';
     function setStatus(s) {
       if (s === lastStatus) return;
@@ -924,7 +925,25 @@
       var r = canvas.getBoundingClientRect();
       petScreen.x = (cx / cw * 0.5 + 0.5) * r.width;
       petScreen.y = (-cy / cw * 0.5 + 0.5) * r.height;
+      petScreen.cw = cw;
       petScreen.ok = true;
+    }
+
+    function updatePhotoPet(bob) {
+      if (!photoEl) return;
+      var on = !photoEl.hidden && photoEl.complete && photoEl.naturalWidth > 0 && petScreen.ok;
+      photoEl.style.opacity = on ? '1' : '0';
+      if (!on) return;
+      var r = canvas.getBoundingClientRect();
+      var h = petH * proj[5] / Math.max(0.1, petScreen.cw) * r.height * 0.5;
+      h = Math.max(54, Math.min(r.height * 0.62, h));
+      var walk = Math.min(1, pet.speed / 2.7);
+      var rock = Math.sin(pet.phase) * walk * 1.3;
+      var sitScale = 1 - pet.sitAmt * 0.12;
+      photoEl.style.left = petScreen.x.toFixed(1) + 'px';
+      photoEl.style.top = (petScreen.y - bob * 60).toFixed(1) + 'px';
+      photoEl.style.height = h.toFixed(1) + 'px';
+      photoEl.style.transform = 'translate(-50%,-50%) rotate(' + rock.toFixed(2) + 'deg) scaleY(' + sitScale.toFixed(3) + ')';
     }
 
     var pointers = new Map();
@@ -1124,8 +1143,9 @@
       gl.uniformMatrix4fv(U.model, false, IDENT);
       bindDraw(yard);
 
-      /* 宠物 */
-      parts.forEach(function (p) {
+      /* 宠物：真实照片模式下隐藏程序化网格，由透明照片接管显示 */
+      var photoOn = photoEl && !photoEl.hidden && photoEl.complete && photoEl.naturalWidth > 0;
+      if (!photoOn) parts.forEach(function (p) {
         gl.uniformMatrix4fv(U.model, false, p.mat);
         bindDraw(p.buf);
       });
@@ -1170,6 +1190,7 @@
       gl.uniform1f(U.flat, 0);
 
       projectPet();
+      updatePhotoPet(bob);
       setStatus(statusOf());
     }
 

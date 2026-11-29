@@ -86,7 +86,7 @@
               <div class="plot-pick">
                 <div>
                   <div class="plot-pick__no" id="plotNo">${esc(plot || '暂无空位')}</div>
-                  <div class="plot-pick__t" id="plotName">${plot ? esc(St.plotLabel(plot)) + ' · 永久保留' : '草地满了，请联系我们'}</div>
+                  <div class="plot-pick__t" id="plotName">${plot ? esc(St.plotLabel(plot)) + ' · 固定门牌' : '草地满了，请联系我们'}</div>
                 </div>
                 <button class="btn btn--ghost btn--sm" id="pickPlot">在乐园里换一个</button>
               </div>
@@ -232,7 +232,7 @@
                 if (g.classList.contains('plot--taken')) { UI.toast('这块草地已经有小家伙住下了。'); return; }
                 plot = g.getAttribute('data-plot');
                 root.querySelector('#plotNo').textContent = plot;
-                root.querySelector('#plotName').textContent = St.plotLabel(plot) + ' · 永久保留';
+                root.querySelector('#plotName').textContent = St.plotLabel(plot) + ' · 固定门牌';
                 close();
                 UI.toast('已选定 ' + St.plotLabel(plot));
               });
@@ -244,6 +244,13 @@
         root.querySelector('#next1').addEventListener('click', function () {
           var name = root.querySelector('#fName').value.trim();
           if (!name) { root.querySelector('#fName').focus(); UI.toast('先写下它的名字吧。'); return; }
+          var birth = root.querySelector('#fBirth').value;
+          var passing = root.querySelector('#fPassing').value;
+          if (birth && passing && passing < birth) {
+            root.querySelector('#fPassing').focus();
+            UI.toast('离开的日子不能早于生日，请再检查一下。');
+            return;
+          }
           pane(2);
         });
         root.querySelector('#prev2').addEventListener('click', function () { pane(1); });
@@ -398,6 +405,12 @@
           var name = root.querySelector('#fName').value.trim();
           if (!name) { pane(1); root.querySelector('#fName').focus(); UI.toast('名字还是空的。'); return; }
           if (!plot) { UI.toast('没有可用的空地了。'); return; }
+          var occupied = St.plotState()[plot];
+          if (occupied && (!isEdit || occupied.id !== existing.id)) {
+            pane(1);
+            UI.toast('这个门牌刚刚被认领了，请换一块空地。');
+            return;
+          }
           var data = {
             name: name,
             species: model.species,

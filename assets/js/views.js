@@ -377,6 +377,8 @@
     var model = m.model || { species: m.species, coat: m.coat, pattern: m.pattern, body: m.body, collar: m.collar, collarColor: m.collarColor, material: 'color' };
     var story = (m.story || []).filter(Boolean);
     var messages = m.messages || [];
+    /* 选过真实照片就用照片当主形象，没选过才显示 3D 雕像 */
+    var usePhoto = m.appearance === 'photo' && !!m.photoPetId;
 
     var html = `
     <section class="mem-top">
@@ -387,16 +389,19 @@
         </div>
 
         <div class="mem-hero">
-          <div class="mem-stage reveal">
+          <div class="mem-stage reveal${usePhoto ? ' mem-stage--photo' : ''}">
             <div class="mem-stage__floor" aria-hidden="true"></div>
-            <canvas class="mem-stage__canvas" id="statue" aria-label="${esc(m.name)}的三维模型，可拖动旋转"></canvas>
+            ${usePhoto
+              ? `<img class="mem-stage__photo" id="memPhoto" alt="${esc(m.name)}的真实照片形象">`
+              : `<canvas class="mem-stage__canvas" id="statue" aria-label="${esc(m.name)}的三维模型，可拖动旋转"></canvas>`}
             <div class="mem-stage__bar">
-              <div class="seg" id="matSeg">
+              ${usePhoto ? '' : `<div class="seg" id="matSeg">
                 <button data-mat="color" class="${(model.material || 'stone') === 'color' ? 'is-on' : ''}">彩色</button>
                 <button data-mat="stone" class="${(model.material || 'stone') === 'stone' ? 'is-on' : ''}">石膏</button>
                 <button data-mat="bronze" class="${(model.material || 'stone') === 'bronze' ? 'is-on' : ''}">铜</button>
-              </div>
-              <span class="mem-stage__hint">拖动旋转 · 滚轮缩放</span>
+              </div>`}
+              <span class="mem-stage__hint">${usePhoto ? '真实照片形象' : '拖动旋转 · 滚轮缩放'}</span>
+              ${m.photoPetId ? `<button class="mem-stage__swap" data-swap-appearance type="button">${usePhoto ? '看 3D 雕像' : '看真实照片'}</button>` : ''}
             </div>
           </div>
 
@@ -506,6 +511,24 @@
       html: html,
       mount: function (root) {
         hydrate(root);
+
+        /* 真实照片形象（选过照片时替换 3D 雕像） */
+        var photoEl = root.querySelector('#memPhoto');
+        if (photoEl && m.photoPetId) {
+          St.mediaURL(m.photoPetId).then(function (url) {
+            if (!url) return;
+            photoEl.onload = function () { photoEl.classList.add('is-on'); };
+            photoEl.onerror = function () { photoEl.remove(); };
+            photoEl.src = url;
+          }).catch(function () {});
+        }
+        var swapBtn = root.querySelector('[data-swap-appearance]');
+        if (swapBtn) {
+          swapBtn.addEventListener('click', function () {
+            St.update(m.id, { appearance: usePhoto ? 'model' : 'photo' });
+            location.reload();
+          });
+        }
 
         /* 3D 雕像 */
         var canvas = root.querySelector('#statue');

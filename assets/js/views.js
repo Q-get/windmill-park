@@ -190,7 +190,7 @@
             <div class="feature__icon">${ICO('cube', 44)}</div>
             <h3>平面形象</h3>
             <p>用毛色、体型和花纹画一张它的插画，可以选彩色、石膏或者铜。也可以直接上传照片，让形象换成它本来的样子。</p>
-            <a class="feature__link" href="#/studio">去模型工坊 ${ICO('arrow', 14)}</a>
+            <a class="feature__link" href="#/start">传照片生成形象 ${ICO('arrow', 14)}</a>
           </article>
         </div>
       </div>
@@ -376,8 +376,8 @@
     var model = m.model || { species: m.species, coat: m.coat, pattern: m.pattern, body: m.body, collar: m.collar, collarColor: m.collarColor, material: 'color' };
     var story = (m.story || []).filter(Boolean);
     var messages = m.messages || [];
-    /* 选过真实照片就用照片当主形象，没选过才显示插画 */
-    var usePhoto = m.appearance === 'photo' && !!m.photoPetId;
+    /* 形象永远是按照片生成的平面模型；照片本身只作生成的参考，不直接展示 */
+    var usePhoto = false;
 
     var html = `
     <section class="mem-top">
@@ -390,17 +390,14 @@
         <div class="mem-hero">
           <div class="mem-stage reveal${usePhoto ? ' mem-stage--photo' : ''}">
             <div class="mem-stage__floor" aria-hidden="true"></div>
-            ${usePhoto
-              ? `<img class="mem-stage__photo" id="memPhoto" alt="${esc(m.name)}的真实照片形象">`
-              : `<canvas class="mem-stage__canvas" id="statue" aria-label="${esc(m.name)}的形象插画"></canvas>`}
+            <canvas class="mem-stage__canvas" id="statue" aria-label="${esc(m.name)}的形象"></canvas>
             <div class="mem-stage__bar">
-              ${usePhoto ? '' : `<div class="seg" id="matSeg">
+              <div class="seg" id="matSeg">
                 <button data-mat="color" class="${(model.material || 'stone') === 'color' ? 'is-on' : ''}">彩色</button>
                 <button data-mat="stone" class="${(model.material || 'stone') === 'stone' ? 'is-on' : ''}">石膏</button>
                 <button data-mat="bronze" class="${(model.material || 'stone') === 'bronze' ? 'is-on' : ''}">铜</button>
-              </div>`}
-              <span class="mem-stage__hint">${usePhoto ? '真实照片形象' : '平面插画 · 按参数变化'}</span>
-              ${m.photoPetId ? `<button class="mem-stage__swap" data-swap-appearance type="button">${usePhoto ? '看插画' : '看真实照片'}</button>` : ''}
+              </div>
+              <span class="mem-stage__hint">照片生成 · 可换色调</span>
             </div>
           </div>
 
@@ -420,11 +417,11 @@
             ${m.epitaph ? `<blockquote class="epitaph">${esc(m.epitaph)}</blockquote>` : '<blockquote class="epitaph">还没有写下想对它说的话。可以慢慢想，它不会催你。</blockquote>'}
             <div class="mem-info__acts">
               <a class="btn btn--primary" href="#/play/${encodeURIComponent(m.id)}">${ICO('paw', 16)} 去草地和它玩</a>
-              <button class="btn btn--ghost" data-photo-pet type="button">${ICO('camera', 16)} 真实照片进草地</button>
+              <button class="btn btn--ghost" data-photo-pet type="button">${ICO('camera', 16)} 换张照片重做</button>
               <button class="btn btn--ghost" data-tribute="flower">${ICO('flower', 16)} 送一束花</button>
               <button class="btn btn--ghost" data-tribute="candle">${ICO('candle', 16)} 点一盏灯</button>
               ${m.mine ? `<a class="btn btn--quiet" href="#/create?draft=${encodeURIComponent(m.id)}">${ICO('edit', 15)} 编辑资料</a>` : ''}
-              <a class="btn btn--quiet" href="#/studio?for=${encodeURIComponent(m.id)}">${ICO('cube', 15)} 调整模型</a>
+              <a class="btn btn--quiet" href="#/start">${ICO('camera', 15)} 按照片重做</a>
             </div>
 
             <div class="cert">
@@ -510,24 +507,6 @@
       html: html,
       mount: function (root) {
         hydrate(root);
-
-        /* 真实照片形象（选过照片时替换插画） */
-        var photoEl = root.querySelector('#memPhoto');
-        if (photoEl && m.photoPetId) {
-          St.mediaURL(m.photoPetId).then(function (url) {
-            if (!url) return;
-            photoEl.onload = function () { photoEl.classList.add('is-on'); };
-            photoEl.onerror = function () { photoEl.remove(); };
-            photoEl.src = url;
-          }).catch(function () {});
-        }
-        var swapBtn = root.querySelector('[data-swap-appearance]');
-        if (swapBtn) {
-          swapBtn.addEventListener('click', function () {
-            St.update(m.id, { appearance: usePhoto ? 'model' : 'photo' });
-            location.reload();
-          });
-        }
 
         /* 形象插画 */
         var canvas = root.querySelector('#statue');
@@ -695,280 +674,22 @@
   };
 
   /* =========================================================
-     形象工坊
-     ========================================================= */
-  function studio(route) {
-    var forId = route.query.for || '';
-    var target = forId ? St.get(forId) : null;
-    var base = target && target.model ? target.model : (target ? {
-      species: target.species, coat: target.coat, pattern: target.pattern,
-      body: target.body, collar: target.collar, collarColor: target.collarColor, material: 'stone'
-    } : Object.assign({}, window.Pet3D.DEFAULT_MODEL));
-
-    var model = Object.assign({}, base);
-    if (!model.material) model.material = 'stone';
-
-    var COATS = ['#C79A63', '#E8E2D4', '#8A8F94', '#5A4A3E', '#C08A76', '#B9A98C', '#2F3436', '#D9C7A7'];
-    var COLLARS = ['#C69B97', '#AE8752', '#41604D', '#7C6A55'];
-
-    var html = `
-    <section class="page-head">
-      <div class="wrap">
-        <div class="crumbs"><a href="#/">首页</a><span>/</span><span>模型工坊</span></div>
-        <h1 class="h1">把它做出来，<br>再好好看一次。</h1>
-        <p class="lead">选物种、体型、毛色和花纹，画一张它的平面插画。可以换成石膏或铜的色调，也可以上传照片取色。</p>
-      </div>
-    </section>
-    <section class="section section--tight">
-      <div class="wrap">
-        ${target ? `<div class="studio-banner">正在为 <b>${esc(target.name)}</b>（${esc(St.plotLabel(target.plot))}）调整模型 · <a href="#/memorial/${encodeURIComponent(target.id)}">回到小屋</a></div>` : ''}
-        <div class="studio">
-          <div class="stage reveal">
-            <div class="stage__inner">
-              <div class="stage__floor" aria-hidden="true"></div>
-              <canvas id="studioCanvas" aria-label="宠物形象预览"></canvas>
-              <div class="stage__top">
-                <span class="tag tag--gold" id="stageLabel">汉白玉</span>
-                <span class="tag tag--plain" id="stageSpecies">猫 · 中型</span>
-              </div>
-            </div>
-            <div class="stage__bottom">
-              <div class="seg" id="matSeg">
-                <button data-mat="color" class="${model.material === 'color' ? 'is-on' : ''}">彩色</button>
-                <button data-mat="stone" class="${model.material === 'stone' ? 'is-on' : ''}">石膏</button>
-                <button data-mat="bronze" class="${model.material === 'bronze' ? 'is-on' : ''}">铜</button>
-              </div>
-              <div style="display:flex;gap:8px">
-                <button class="btn btn--quiet btn--sm" id="spin" aria-pressed="true">${ICO('refresh', 14)} 自动旋转</button>
-                <button class="btn btn--quiet btn--sm" id="resetView">视角复位</button>
-              </div>
-            </div>
-          </div>
-
-          <aside class="studio-panel reveal">
-            <div class="photo-fit">
-              <div class="photo-fit__head">
-                <b>用照片生成</b>
-                <button class="photo-fit__btn" id="photoBtn" type="button">选照片</button>
-              </div>
-              <p class="fine" style="margin-top:6px">从照片里取毛色和花纹，套到模型上。最多 3 张，只在本地处理。</p>
-              <div class="photo-fit__out" id="photoOut"></div>
-            </div>
-            <div class="ctrl">
-              <div class="ctrl__label">物种 <b id="lbSpecies">猫</b></div>
-              <div class="opts" data-group="species">
-                <button class="opt" data-v="cat">猫</button>
-                <button class="opt" data-v="dog">犬</button>
-                <button class="opt" data-v="rabbit">兔</button>
-              </div>
-            </div>
-            <div class="ctrl">
-              <div class="ctrl__label">体型 <b id="lbBody">中型</b></div>
-              <div class="opts" data-group="body">
-                <button class="opt" data-v="small">小型</button>
-                <button class="opt" data-v="medium">中型</button>
-                <button class="opt" data-v="large">大型</button>
-              </div>
-            </div>
-            <div class="ctrl">
-              <div class="ctrl__label">毛色 <b id="lbCoat">—</b></div>
-              <div class="swatches" data-group="coat">
-                ${COATS.map(function (c) { return `<button class="swatch" data-v="${c}" style="background:${c}" aria-label="毛色 ${c}"></button>`; }).join('')}
-                <label class="swatch swatch--custom" title="自定义颜色">
-                  <input type="color" id="customCoat" value="${model.coat}">
-                </label>
-              </div>
-            </div>
-            <div class="ctrl">
-              <div class="ctrl__label">花纹 <b id="lbPattern">纯色</b></div>
-              <div class="opts" data-group="pattern">
-                <button class="opt" data-v="solid">纯色</button>
-                <button class="opt" data-v="patch">奶牛</button>
-                <button class="opt" data-v="tabby">虎斑</button>
-                <button class="opt" data-v="socks">白袜</button>
-              </div>
-            </div>
-            <div class="ctrl">
-              <div class="ctrl__label">项圈 <b id="lbCollar">无</b></div>
-              <div class="opts" data-group="collar">
-                <button class="opt" data-v="none">无</button>
-                <button class="opt" data-v="tag">名牌</button>
-                <button class="opt" data-v="bell">铃铛</button>
-                <button class="opt" data-v="ribbon">蝴蝶结</button>
-              </div>
-              <div class="swatches" data-group="collarColor" style="margin-top:4px">
-                ${COLLARS.map(function (c) { return `<button class="swatch" data-v="${c}" style="background:${c};width:22px;height:22px" aria-label="项圈颜色 ${c}"></button>`; }).join('')}
-              </div>
-            </div>
-            <div class="panel-foot">
-              <p class="fine">形象是程序按参数画的平面插画，不是照片扫描。上传照片可以读出毛色和花纹，自动套到插画上。</p>
-              <button class="btn btn--primary btn--block" id="saveModel">${target ? '保存到这间小屋' : '用这个模型建一间小屋'}</button>
-              ${target ? `<a class="btn btn--ghost btn--block" href="#/memorial/${encodeURIComponent(target.id)}">回到小屋</a>` : ''}
-            </div>
-          </aside>
-        </div>
-      </div>
-    </section>`;
-
-    var LABEL = {
-      species: { cat: '猫', dog: '犬', rabbit: '兔' },
-      body: { small: '小型', medium: '中型', large: '大型' },
-      pattern: { solid: '纯色', patch: '奶牛', tabby: '虎斑', socks: '白袜' },
-      collar: { none: '无', tag: '名牌', bell: '铃铛', ribbon: '蝴蝶结' }
-    };
-    var MATNAME = { color: '彩色', stone: '石膏', bronze: '铜' };
-
-    return {
-      html: html,
-      mount: function (root) {
-        var canvas = root.querySelector('#studioCanvas');
-        var viewer = window.Pet3D.supported() ? window.Pet3D.create(canvas, { autoRotate: true }) : null;
-        if (viewer) { viewer.setModel(model); viewer.setMaterial(model.material); }
-        else {
-          canvas.parentNode.innerHTML = '<div style="display:grid;place-items:center;height:100%;padding:30px">' +
-            S.petBust(model.species, model.coat, { w: 240, h: 240 }) +
-            '<p class="fine" style="margin-top:12px">当前浏览器不支持画布渲染，无法预览形象。</p></div>';
-        }
-
-        function sync() {
-          if (viewer) { viewer.setModel(model); viewer.setMaterial(model.material); }
-          root.querySelector('#lbSpecies').textContent = LABEL.species[model.species];
-          root.querySelector('#lbBody').textContent = LABEL.body[model.body];
-          root.querySelector('#lbCoat').textContent = model.coat.toUpperCase();
-          root.querySelector('#lbPattern').textContent = LABEL.pattern[model.pattern];
-          root.querySelector('#lbCollar').textContent = LABEL.collar[model.collar];
-          root.querySelector('#stageLabel').textContent = MATNAME[model.material];
-          root.querySelector('#stageSpecies').textContent = LABEL.species[model.species] + ' · ' + LABEL.body[model.body];
-          root.querySelectorAll('[data-group]').forEach(function (g) {
-            var key = g.getAttribute('data-group');
-            g.querySelectorAll('.swatch[data-v],.opt[data-v]').forEach(function (b) {
-              b.classList.toggle('is-on', b.getAttribute('data-v').toLowerCase() === String(model[key]).toLowerCase());
-            });
-          });
-        }
-        sync();
-
-        root.addEventListener('click', function (e) {
-          var opt = e.target.closest('.opt[data-v],.swatch[data-v]');
-          if (opt) {
-            var group = opt.closest('[data-group]').getAttribute('data-group');
-            model[group] = opt.getAttribute('data-v');
-            sync();
-            return;
-          }
-          var matBtn = e.target.closest('button[data-mat]');
-          if (matBtn) {
-            model.material = matBtn.getAttribute('data-mat');
-            root.querySelectorAll('#matSeg button').forEach(function (b) { b.classList.remove('is-on'); });
-            matBtn.classList.add('is-on');
-            if (viewer) viewer.setMaterial(model.material);
-            root.querySelector('#stageLabel').textContent = MATNAME[model.material];
-            return;
-          }
-          if (e.target.closest('#spin')) {
-            var btn = e.target.closest('#spin');
-            var on = btn.getAttribute('aria-pressed') !== 'true';
-            btn.setAttribute('aria-pressed', String(on));
-            btn.style.opacity = on ? '1' : '.55';
-            if (viewer) viewer.setAutoRotate(on);
-            return;
-          }
-          if (e.target.closest('#resetView')) { if (viewer) viewer.resetView(); return; }
-          if (e.target.closest('#saveModel')) {
-            var finish = function (scanId) {
-              if (scanId) model.scanId = scanId;
-              if (target) {
-                target.model = Object.assign({}, model);
-                target.coat = model.coat;
-                target.pattern = model.pattern;
-                target.species = model.species;
-                target.body = model.body;
-                St.update(target.id, {
-                  model: target.model, coat: target.coat, pattern: target.pattern,
-                  species: target.species, body: target.body
-                });
-                UI.toast(scanId ? '立体模型已保存到这间小屋。' : '模型已保存。');
-              } else {
-                var m = St.create({
-                  name: '未命名',
-                  species: model.species,
-                  coat: model.coat,
-                  pattern: model.pattern,
-                  body: model.body,
-                  model: Object.assign({}, model)
-                });
-                UI.toast('已留下一块空地，接着补充资料吧。');
-                location.hash = '#/create?draft=' + encodeURIComponent(m.id);
-              }
-            };
-            finish(null);
-          }
-        });
-
-        var custom = root.querySelector('#customCoat');
-        if (custom) custom.addEventListener('input', function () { model.coat = custom.value; sync(); });
-
-        /* ---- 用照片生成 ---- */
-        var photoBtn = root.querySelector('#photoBtn');
-        var photoOut = root.querySelector('#photoOut');
-        var PF = { solid: '纯色', patch: '奶牛', tabby: '虎斑', socks: '白袜' };
-        var fileIn = document.createElement('input');
-        fileIn.type = 'file';
-        fileIn.accept = 'image/*';
-        fileIn.multiple = true;
-        if (photoBtn) {
-          photoBtn.addEventListener('click', function () { fileIn.click(); });
-          fileIn.onchange = function () {
-            var files = Array.prototype.slice.call(fileIn.files || []).slice(0, 3);
-            if (!files.length) return;
-            if (!window.PhotoModel) { UI.toast('照片分析脚本没加载。'); return; }
-            UI.toast('正在看照片…');
-            Promise.all(files.map(function (f) {
-              return window.PhotoModel.analyzeFile(f).catch(function () { return null; });
-            })).then(function (list) {
-              var r = window.PhotoModel.combine(list.filter(Boolean));
-              if (!r) { UI.toast('这张照片没读出内容，换一张正面一点的。'); return; }
-              model.coat = r.coat;
-              model.secondary = r.secondary;
-              model.pattern = r.pattern;
-              sync();
-              if (photoOut) {
-                photoOut.classList.add('is-on');
-                photoOut.innerHTML =
-                  '<img src="' + URL.createObjectURL(files[0]) + '" alt="">' +
-                  '<div style="display:flex;flex-wrap:wrap;gap:5px">' +
-                  '<span class="chip"><i style="background:' + r.coat + '"></i>毛色 ' + r.coat.toUpperCase() + '</span>' +
-                  (r.pattern !== 'solid' ? '<span class="chip"><i style="background:' + r.secondary + '"></i>花纹色 ' + r.secondary.toUpperCase() + '</span>' : '') +
-                  '<span class="chip">' + PF[r.pattern] + '</span></div>';
-              }
-              UI.toast('已按照片调成：' + PF[r.pattern] + '，毛色 ' + r.coat.toUpperCase());
-            });
-            fileIn.value = '';
-          };
-        }
-
-        root._destroy = function () { if (viewer) viewer.destroy(); };
-      }
-    };
-  }
-
-  /* =========================================================
-     真实照片宠物 · 单图本地抠图，进入私人草地
+     按照片重做形象：本地抠图 + 读毛色花纹
      ========================================================= */
   function pickPhotoPet(m) {
     UI.modal({
-      title: '把真实的小猫养在草地上',
+      title: '按照片重做它的形象',
       body: `<p style="line-height:1.9">选择一张主体完整、背景简单的照片。浏览器会在本地抠图，不会上传图片。</p>
-        <p style="line-height:1.8;font-size:12px;color:var(--muted)">这是保留真实照片的平面形象，草地和访客也都是平面的。</p>
+        <p style="line-height:1.8;font-size:12px;color:var(--muted)">照片只用来生成形象：本地抠图、读毛色和花纹，不会直接贴上去。</p>
         <input id="petPhotoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
         <label class="photo-pet-drop" for="petPhotoFile">
-          ${ICO('upload', 25)}<b>${m.photoPetId ? '换一张真实照片' : '选择小猫照片'}</b>
+          ${ICO('upload', 25)}<b>${m.photoPetId ? '换一张照片' : '选择一张照片'}</b>
           <span>支持 JPG / PNG / WebP · 不超过 20 MB<br>正面或侧面、四肢尽量完整的效果更好</span>
         </label>
         <div class="photo-pet-preview ${m.photoPetId ? 'is-on' : ''}" id="petPhotoPreview">
-          ${m.photoPetId ? `<img data-mid="${esc(m.photoPetId)}" alt="当前真实照片形象">` : ''}
+          ${m.photoPetId ? `<img data-mid="${esc(m.photoPetId)}" alt="当前照片">` : ''}
         </div>
-        <p id="petPhotoStatus" style="min-height:24px;margin-top:12px;font-size:12px;color:var(--muted);line-height:1.7">${m.photoPetId ? '当前已保存一张真实照片。选择新照片后会替换它。' : '还没有选择照片。'}</p>
+        <p id="petPhotoStatus" style="min-height:24px;margin-top:12px;font-size:12px;color:var(--muted);line-height:1.7">${m.photoPetId ? '形象是按照片生成的；换一张照片会重新生成。' : '还没有选择照片。'}</p>
         <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">
           <button class="btn btn--ghost" data-close type="button">取消</button>
           <button class="btn btn--primary" id="savePhotoPet" type="button" disabled>保存并进入草地</button>
@@ -1045,14 +766,14 @@
             }
             St.update(m.id, {
               photoPetId: meta.id,
-              appearance: 'photo',
+              appearance: 'model',
               model: nextModel,
               coat: nextModel.coat,
               pattern: nextModel.pattern
             });
             if (oldId && oldId !== meta.id) St.deleteCutout(oldId).catch(function () {});
             close();
-            UI.toast('真实照片形象已保存。');
+            UI.toast('形象已按照片重新生成。');
             var target = '#/play/' + encodeURIComponent(m.id);
             if (location.hash === target) UI.reroute(); else location.hash = target;
           }).catch(function () {
@@ -1084,7 +805,7 @@
       species: m.species, coat: m.coat, pattern: m.pattern, body: m.body,
       collar: m.collar, collarColor: m.collarColor
     };
-    var usePhoto = m.appearance === 'photo' && !!m.photoPetId;
+    var usePhoto = false;
 
     var html = `
     <section class="tom">
@@ -1102,7 +823,7 @@
           <button class="tom__btn" data-tom="pat" type="button">${ICO('paw', 19)}<span>摸摸</span></button>
           <button class="tom__btn" data-tom="feed" type="button">${ICO('bone', 19)}<span>喂食</span></button>
           <button class="tom__btn" data-tom="sleep" type="button">${ICO('candle', 19)}<span>睡觉</span></button>
-          <button class="tom__btn" data-tom="photo" type="button">${ICO('camera', 19)}<span>${usePhoto ? '卡通形象' : '真实照片'}</span></button>
+          <button class="tom__btn" data-tom="photo" type="button">${ICO('camera', 19)}<span>按照片重做</span></button>
         </div>
       </div>
     </section>`;
@@ -1121,20 +842,6 @@
 
         var pet = window.PetPlay.create(stage, { model: model, mode: usePhoto ? 'photo' : 'model' });
         pet.setModel(model);
-
-        var photoImg = null;
-        if (m.photoPetId) {
-          St.mediaURL(m.photoPetId).then(function (url) {
-            if (!url) return;
-            var img = new Image();
-            img.onload = function () {
-              photoImg = img;
-              pet.setPhoto(img);
-              if (usePhoto) pet.setMode('photo');
-            };
-            img.src = url;
-          }).catch(function () {});
-        }
 
         function say(text, ms) {
           if (!statusEl) return;
@@ -1185,15 +892,7 @@
           if (act === 'pat') { pet.pat(); say('它被摸得很舒服', 2200); }
           else if (act === 'feed') { pet.feed(); say('它埋头吃起来了', 2400); }
           else if (act === 'sleep') { pet.sleep(); say('它趴下睡了（再点一次叫醒）', 2600); }
-          else if (act === 'photo') {
-            if (!m.photoPetId) { pickPhotoPet(m); return; }
-            var nextPhoto = !(m.appearance === 'photo');
-            m.appearance = nextPhoto ? 'photo' : 'model';
-            St.update(m.id, { appearance: m.appearance });
-            pet.setMode(nextPhoto ? 'photo' : 'model');
-            btn.querySelector('span').textContent = nextPhoto ? '卡通形象' : '真实照片';
-            say(nextPhoto ? '换成它的真实照片了' : '回到插画形象', 2200);
-          }
+          else if (act === 'photo') { pickPhotoPet(m); }
         });
 
         /* 键盘：空格 = 摸摸 */
@@ -1233,7 +932,7 @@
             <li><b>为什么是乐园</b><p>比起“安放”，我们更愿意用“搬家”。它没有消失，只是搬去了一个更大的草地：那里有它的房子、它的名字、它的玩具，和一群同样被爱着的小家伙。这个说法更容易接受，也更适合常常去看看。</p></li>
             <li><b>固定的门牌</b><p>乐园分三片草地，共三十六间小屋。每间小屋认领时绑定的门牌号（比如 A-03）此后不会变动——不会因为时间、续费或者系统迁移被换到别处。编号本身就是一种承诺。</p></li>
             <li><b>照片与影像</b><p>照片压到长边 1600 像素后保存，视频保留原文件。它们存在浏览器的 IndexedDB 里，不上传、不二次压缩，也不需要登录。</p></li>
-            <li><b>平面形象</b><p>整站都是平面的：草地、小屋、宠物、访客，全部是 Canvas 和 SVG 画的，没有 3D 渲染。工坊里先选物种和体型，再挑毛色、花纹、项圈和色调，就能得到一张它的插画；上传照片还能读出主色和花纹自动套上去。</p></li>
+            <li><b>平面形象</b><p>整站都是平面的：草地、小屋、宠物、访客，全部是 Canvas 和 SVG 画的，没有 3D 渲染。它的形象由一张照片生成：本地抠图、读出毛色和花纹，再按物种画成一张平面形象；照片本身只是生成的依据，不会直接贴上去。没有照片就生成不了形象。</p></li>
             <li><b>送花与点灯</b><p>送一束花、点一盏灯、留一句话，都只是给自己留个记号。我们不做排行榜，也不提醒你“该去看看了”——想去的时候去就好。</p></li>
           </div>
         </div>
@@ -1249,7 +948,7 @@
           </div>
           <div class="side-panel" style="margin-top:18px" id="dataSafety">
             <h4>数据备份与恢复</h4>
-            <p class="fine" style="margin-top:10px">完整备份包含小屋资料、留言、照片、视频、真实照片宠物的透明图和已生成的重建网格。换电脑或清理浏览器前，请先导出。</p>
+            <p class="fine" style="margin-top:10px">完整备份包含小屋资料、留言、照片、视频和形象参数。换电脑或清理浏览器前，请先导出。</p>
             <div class="data-actions">
               <button class="btn btn--primary" id="exportBackup" type="button">导出完整备份</button>
               <button class="btn btn--ghost" id="restoreBackup" type="button">恢复备份</button>
@@ -1592,7 +1291,7 @@
           St.addCutout(picked.blob, picked.name).then(function (meta) {
             St.update(m.id, {
               photoPetId: meta.id,
-              appearance: 'photo',
+              appearance: 'model',
               model: picked.model,
               coat: picked.model.coat,
               pattern: picked.model.pattern
@@ -1610,7 +1309,6 @@
     home: home,
     garden: garden,
     memorial: memorial,
-    studio: studio,
     play: play,
     about: about,
     login: login,

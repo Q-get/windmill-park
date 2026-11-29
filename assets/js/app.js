@@ -46,7 +46,6 @@
       if (r.name === 'home') page = window.Pages.home(r);
       else if (r.name === 'garden') page = window.Pages.garden(r);
       else if (r.name === 'memorial') page = window.Pages.memorial(r);
-      else if (r.name === 'studio') page = window.Pages.studio(r);
       else if (r.name === 'play') page = window.Pages.play(r);
       else if (r.name === 'login') page = window.Pages.login(r);
       else if (r.name === 'start') page = window.Pages.start(r);
@@ -72,7 +71,7 @@
     destroyFn = view._destroy || null;
 
     // 导航高亮
-    var activeMap = { home: 'home', garden: 'garden', memorial: 'garden', studio: 'studio', about: 'about', play: 'garden' };
+    var activeMap = { home: 'home', garden: 'garden', memorial: 'garden', about: 'about', play: 'garden' };
     document.body.classList.toggle('is-play', r.name === 'play');
     var active = activeMap[r.name] || null;
     // 右上角：登录 / 昵称
@@ -110,7 +109,6 @@
     var map = {
       home: '风车乐园 · 宠物乐园',
       garden: '乐园 · 风车乐园',
-      studio: '模型工坊 · 风车乐园',
       play: '和它玩 · 风车乐园',
 
       create: '建一间小屋 · 风车乐园',

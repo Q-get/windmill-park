@@ -92,8 +92,57 @@
   }
 
   /** 单张照片抠图：保留真实像素，输出带透明通道的裁剪画布 */
+  /** 裁掉四周大片均匀色块（手机截图的上下黑边、白边） */
+  function trimBorders(img, tol) {
+    tol = tol || 0.07;
+    var W = img.naturalWidth || img.width || 1;
+    var H = img.naturalHeight || img.height || 1;
+    var pw = 160, ph = Math.max(1, Math.round(H / W * pw));
+    var cv = document.createElement('canvas');
+    cv.width = pw; cv.height = ph;
+    var ctx = cv.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return img;
+    ctx.drawImage(img, 0, 0, pw, ph);
+    var d;
+    try { d = ctx.getImageData(0, 0, pw, ph).data; } catch (e) { return img; }
+
+    function px(x, y) { var i = (y * pw + x) * 4; return [d[i], d[i + 1], d[i + 2]]; }
+    function d2(a, b) {
+      var dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+      return Math.sqrt(dr * dr + dg * dg + db * db) / 441.67;
+    }
+    var ref = px(1, 1);
+    function lineUniform(y) {
+      for (var x = 0; x < pw; x += 2) if (d2(px(x, y), ref) > tol) return false;
+      return true;
+    }
+    function colUniform(x) {
+      for (var y = 0; y < ph; y += 2) if (d2(px(x, y), ref) > tol) return false;
+      return true;
+    }
+
+    var top = 0, bottom = ph - 1, left = 0, right = pw - 1;
+    while (top < bottom && lineUniform(top)) top++;
+    while (bottom > top && lineUniform(bottom)) bottom--;
+    while (left < right && colUniform(left)) left++;
+    while (right > left && colUniform(right)) right--;
+    /* 裁得太多说明没有明显边框，保持原图 */
+    if (top > ph * 0.42 || bottom < ph * 0.58) return img;
+    if (left > pw * 0.42 || right < pw * 0.58) return img;
+    if (top === 0 && bottom === ph - 1 && left === 0 && right === pw - 1) return img;
+
+    var sx = left / pw, sy = top / ph, sw = (right - left + 1) / pw, sh = (bottom - top + 1) / ph;
+    var out = document.createElement('canvas');
+    var oW = Math.round(W * sw), oH = Math.round(H * sh);
+    out.width = oW; out.height = oH;
+    var octx = out.getContext('2d');
+    if (!octx) return img;
+    octx.drawImage(img, W * sx, H * sy, oW, oH, 0, 0, oW, oH);
+    return out;
+  }
+
   function cutout(img, size) {
-    var sil = silhouette(img, size || 256, 0.15);
+    var sil = silhouette(trimBorders(img), size || 256, 0.15);
     if (!sil) return null;
     var N = sil.size;
     /* 去掉孤立噪点。面积与背景色差异一起参与评分，避免选中大片渐变背景。 */

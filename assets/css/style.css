@@ -1106,3 +1106,11 @@ body.is-play .toast{bottom:96px}
   .start2{grid-template-columns:1fr}
   .auth__card{padding:26px 20px}
 }
+
+.start2__species{display:flex;align-items:center;gap:8px;margin-top:16px}
+.start2__species-label{font-size:12.5px;color:var(--ink-2);margin-right:2px}
+.start2__species .opt{
+  padding:6px 16px;border-radius:999px;border:1px solid var(--line-2);background:var(--card);
+  font-size:12.5px;color:var(--ink-2);transition:.22s;
+}
+.start2__species .opt.is-on{background:var(--moss-deep);border-color:var(--moss-deep);color:#F7F3EA}

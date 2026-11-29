@@ -300,7 +300,7 @@
                     <span class="pdot"></span></a>`;
                 }).join('')}
               </div>
-              <a class="btn btn--primary btn--block" style="margin-top:10px" href="#/create">认领一块草地</a>
+              <a class="btn btn--primary btn--block" style="margin-top:10px" href="#/start">认领一块草地</a>
             </div>
           </aside>
         </div>
@@ -1454,14 +1454,20 @@
               ${ICO('upload', 26)}<b>选择一张照片</b>
               <span>JPG / PNG / WebP · 主体完整、背景简单效果最好</span>
             </button>
-            <p class="start2__status" id="startStatus">还没有选照片。</p>
+            <p class="start2__status" id="startStatus">还没有选照片。没有照片就生不出形象。</p>
+
+            <div class="start2__species" id="startSpecies" hidden>
+              <span class="start2__species-label">它是</span>
+              <button class="opt" data-species="cat" type="button">猫</button>
+              <button class="opt" data-species="dog" type="button">犬</button>
+              <button class="opt" data-species="rabbit" type="button">兔</button>
+            </div>
           </div>
           <div class="start2__right reveal">
             <div class="start2__preview" id="startPreview">
               <div class="start2__empty">照片放上来后，这里会出现它的形象</div>
             </div>
             <button class="btn btn--primary btn--block" id="startGo" type="button" disabled>用它建一间小屋</button>
-            <a class="start2__skip" href="#/create">跳过，先手动填资料</a>
           </div>
         </div>
       </div>
@@ -1474,7 +1480,8 @@
         var statusEl = root.querySelector('#startStatus');
         var preview = root.querySelector('#startPreview');
         var go = root.querySelector('#startGo');
-        var picked = null;   // { model, blob, name }
+        var speciesRow = root.querySelector('#startSpecies');
+        var picked = null;   // { model, blob, name, cut }
 
         var file = document.createElement('input');
         file.type = 'file';
@@ -1482,6 +1489,45 @@
         file.style.display = 'none';
         root.appendChild(file);
         drop.addEventListener('click', function () { file.click(); });
+
+        function drawPair() {
+          if (!picked) return;
+          var wrap = document.createElement('div');
+          wrap.className = 'start2__pair';
+          var svgHost = document.createElement('div');
+          svgHost.className = 'start2__card';
+          svgHost.id = 'startSvgHost';
+          svgHost.innerHTML = window.Pet3D ? window.Pet3D.petSvg(picked.model) : '';
+          var cutHost = document.createElement('div');
+          cutHost.className = 'start2__card start2__card--cut';
+          cutHost.appendChild(picked.cut);
+          wrap.appendChild(svgHost);
+          wrap.appendChild(cutHost);
+          preview.innerHTML = '';
+          preview.appendChild(wrap);
+          var svg = svgHost.querySelector('svg');
+          if (svg) {
+            svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+            svg.style.width = '100%';
+            svg.style.height = '100%';
+          }
+        }
+
+        function markSpecies(sp) {
+          speciesRow.querySelectorAll('[data-species]').forEach(function (b) {
+            b.classList.toggle('is-on', b.getAttribute('data-species') === sp);
+          });
+        }
+
+        if (speciesRow) {
+          speciesRow.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-species]');
+            if (!b || !picked) return;
+            picked.model.species = b.getAttribute('data-species');
+            markSpecies(picked.model.species);
+            drawPair();
+          });
+        }
 
         file.onchange = function () {
           var f = file.files && file.files[0];
@@ -1493,43 +1539,37 @@
             URL.revokeObjectURL(url);
             var cut = null;
             try { cut = window.Photogram && window.Photogram.cutout(img, 512); } catch (e) { cut = null; }
-            if (!cut) { statusEl.textContent = '没认出主体。换一张背景更简单的照片试试。'; return; }
-
+            if (!cut) {
+              statusEl.textContent = '没认出主体。换一张背景更简单、主体更完整的照片。';
+              go.disabled = true;
+              return;
+            }
             var analysis = null;
             try { analysis = window.PhotoModel ? window.PhotoModel.analyzeSource(cut) : null; } catch (e2) { analysis = null; }
-            var model = Object.assign({}, St.getUser() && {}, {
-              species: 'dog', body: 'medium', coat: '#C9A87C', pattern: 'solid',
+
+            var model = {
+              species: (picked && picked.model && picked.model.species) || 'cat',
+              body: 'medium', coat: '#C9A87C', pattern: 'solid',
               collar: 'none', collarColor: '#C69B97', material: 'color'
-            });
+            };
             if (analysis) {
               model.coat = analysis.coat;
               model.secondary = analysis.secondary;
               model.pattern = analysis.pattern;
             }
-
-            var wrap = document.createElement('div');
-            wrap.className = 'start2__pair';
-            var svgHost = document.createElement('div');
-            svgHost.className = 'start2__card';
-            svgHost.innerHTML = window.Pet3D ? window.Pet3D.petSvg(model) : '';
-            var cutHost = document.createElement('div');
-            cutHost.className = 'start2__card start2__card--cut';
-            cutHost.appendChild(cut);
-            wrap.appendChild(svgHost);
-            wrap.appendChild(cutHost);
-            preview.innerHTML = '';
-            preview.appendChild(wrap);
-            var svg = svgHost.querySelector('svg');
-            if (svg) { svg.setAttribute('preserveAspectRatio', 'xMidYMid meet'); svg.style.width = '100%'; svg.style.height = '100%'; }
+            picked = { model: model, blob: null, name: f.name, cut: cut };
+            speciesRow.hidden = false;
+            markSpecies(model.species);
 
             cut.toBlob(function (blob) {
-              if (!blob) { statusEl.textContent = '透明图生成失败，换一张试试。'; return; }
-              picked = { model: model, blob: blob, name: f.name };
+              if (!blob) { statusEl.textContent = '透明图生成失败，换一张试试。'; go.disabled = true; return; }
+              picked.blob = blob;
+              drawPair();
               go.disabled = false;
               var PNAME = { solid: '纯色', patch: '奶牛', tabby: '虎斑', socks: '白袜' };
               statusEl.innerHTML = '读到：毛色 <b style="color:' + model.coat + '">' + model.coat.toUpperCase() + '</b>'
                 + ' · ' + (PNAME[model.pattern] || '纯色')
-                + '<br><span style="color:var(--muted)">左边是按照片生成的平面形象，右边是抠出来的透明图。不满意可以重选。</span>';
+                + '<br><span style="color:var(--muted)">左边是按照片生成的平面形象，右边是抠出来的透明图。物种不对可以在上面改。</span>';
             }, 'image/png');
           };
           img.onerror = function () { URL.revokeObjectURL(url); statusEl.textContent = '这张图读不出来，换一张试试。'; };
@@ -1538,7 +1578,7 @@
         };
 
         go.addEventListener('click', function () {
-          if (!picked) return;
+          if (!picked || !picked.blob) return;
           go.disabled = true;
           go.textContent = '正在建小屋…';
           var m = St.create({

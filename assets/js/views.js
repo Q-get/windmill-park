@@ -1352,6 +1352,220 @@
   }
 
   window.UI = UI;
+  /* =========================================================
+     登录 / 建档（本地，无后端）
+     ========================================================= */
+  function login(route) {
+    var u = St.getUser() || {};
+    var html = `
+    <section class="section auth">
+      <div class="wrap auth__wrap">
+        <div class="auth__card reveal">
+          <span class="eyebrow">开始之前</span>
+          <h1 class="auth__title">先留个名字</h1>
+          <p class="auth__lead">这些资料只保存在你这台电脑的浏览器里，不会上传到任何服务器。</p>
+
+          <div class="auth__avatar-row">
+            <button class="auth__avatar" id="auAvatar" type="button" aria-label="上传头像">
+              ${u.avatar ? `<img src="${esc(u.avatar)}" alt="头像">` : ICO('upload', 22)}
+            </button>
+            <div class="auth__avatar-hint">
+              <b>头像（可选）</b>
+              <span>给对方认个脸，只在本地</span>
+            </div>
+          </div>
+
+          <label class="auth__label" for="auName">你的名字 <i>必填</i></label>
+          <input class="auth__input" id="auName" type="text" maxlength="24" placeholder="比如：小满" value="${esc(u.name || '')}" autocomplete="nickname">
+
+          <label class="auth__label" for="auContact">想让人怎么找到你 <i>可选</i></label>
+          <input class="auth__input" id="auContact" type="text" maxlength="60" placeholder="邮箱 / 微信 / 一句话介绍" value="${esc(u.contact || '')}">
+
+          <button class="btn btn--primary btn--block auth__submit" id="auSubmit" type="button">保存并开始</button>
+          <p class="auth__fine">之后随时可以在导航右上角改。</p>
+        </div>
+      </div>
+    </section>`;
+
+    return {
+      html: html,
+      mount: function (root) {
+        var nameEl = root.querySelector('#auName');
+        var contactEl = root.querySelector('#auContact');
+        var avatarBtn = root.querySelector('#auAvatar');
+        var submit = root.querySelector('#auSubmit');
+        var avatarData = u.avatar || null;
+
+        var file = document.createElement('input');
+        file.type = 'file';
+        file.accept = 'image/*';
+        file.style.display = 'none';
+        root.appendChild(file);
+        avatarBtn.addEventListener('click', function () { file.click(); });
+        file.onchange = function () {
+          var f = file.files && file.files[0];
+          if (!f) return;
+          St.compressAvatar(f).then(function (dataUrl) {
+            avatarData = dataUrl;
+            avatarBtn.innerHTML = '<img src="' + dataUrl + '" alt="头像">';
+          }).catch(function () { UI.toast('这张图读不出来。'); });
+          file.value = '';
+        };
+
+        function submitNow() {
+          var name = (nameEl.value || '').trim();
+          if (!name) { UI.toast('先填个名字吧。'); nameEl.focus(); return; }
+          var ok = St.setUser({
+            name: name,
+            contact: (contactEl.value || '').trim(),
+            avatar: avatarData,
+            createdAt: (St.getUser() && St.getUser().createdAt) || new Date().toISOString()
+          });
+          if (!ok) { UI.toast('浏览器存储写不进去，换个浏览器试试。'); return; }
+          UI.toast('记住了，' + name + '。');
+          location.hash = '#/start';
+        }
+        submit.addEventListener('click', submitNow);
+        nameEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') submitNow(); });
+        setTimeout(function () { nameEl.focus(); }, 60);
+      }
+    };
+  }
+
+  /* =========================================================
+     按照片生成形象 → 建小屋
+     ========================================================= */
+  function start(route) {
+    var u = St.getUser();
+    if (!u) { location.hash = '#/login'; return { html: '<section class="section"></section>' }; }
+
+    var html = `
+    <section class="section auth">
+      <div class="wrap">
+        <div class="auth__head reveal">
+          <span class="eyebrow">你好，${esc(u.name)}</span>
+          <h1 class="auth__title">先传一张它的照片</h1>
+          <p class="auth__lead">浏览器会在这台电脑上读出它的毛色和花纹，生成一张它的平面形象；不满意随时可以换。</p>
+        </div>
+
+        <div class="start2">
+          <div class="start2__left reveal">
+            <button class="start2__drop" id="startDrop" type="button">
+              ${ICO('upload', 26)}<b>选择一张照片</b>
+              <span>JPG / PNG / WebP · 主体完整、背景简单效果最好</span>
+            </button>
+            <p class="start2__status" id="startStatus">还没有选照片。</p>
+          </div>
+          <div class="start2__right reveal">
+            <div class="start2__preview" id="startPreview">
+              <div class="start2__empty">照片放上来后，这里会出现它的形象</div>
+            </div>
+            <button class="btn btn--primary btn--block" id="startGo" type="button" disabled>用它建一间小屋</button>
+            <a class="start2__skip" href="#/create">跳过，先手动填资料</a>
+          </div>
+        </div>
+      </div>
+    </section>`;
+
+    return {
+      html: html,
+      mount: function (root) {
+        var drop = root.querySelector('#startDrop');
+        var statusEl = root.querySelector('#startStatus');
+        var preview = root.querySelector('#startPreview');
+        var go = root.querySelector('#startGo');
+        var picked = null;   // { model, blob, name }
+
+        var file = document.createElement('input');
+        file.type = 'file';
+        file.accept = 'image/*';
+        file.style.display = 'none';
+        root.appendChild(file);
+        drop.addEventListener('click', function () { file.click(); });
+
+        file.onchange = function () {
+          var f = file.files && file.files[0];
+          if (!f) return;
+          statusEl.textContent = '正在本地抠图并读颜色…';
+          var url = URL.createObjectURL(f);
+          var img = new Image();
+          img.onload = function () {
+            URL.revokeObjectURL(url);
+            var cut = null;
+            try { cut = window.Photogram && window.Photogram.cutout(img, 512); } catch (e) { cut = null; }
+            if (!cut) { statusEl.textContent = '没认出主体。换一张背景更简单的照片试试。'; return; }
+
+            var analysis = null;
+            try { analysis = window.PhotoModel ? window.PhotoModel.analyzeSource(cut) : null; } catch (e2) { analysis = null; }
+            var model = Object.assign({}, St.getUser() && {}, {
+              species: 'dog', body: 'medium', coat: '#C9A87C', pattern: 'solid',
+              collar: 'none', collarColor: '#C69B97', material: 'color'
+            });
+            if (analysis) {
+              model.coat = analysis.coat;
+              model.secondary = analysis.secondary;
+              model.pattern = analysis.pattern;
+            }
+
+            var wrap = document.createElement('div');
+            wrap.className = 'start2__pair';
+            var svgHost = document.createElement('div');
+            svgHost.className = 'start2__card';
+            svgHost.innerHTML = window.Pet3D ? window.Pet3D.petSvg(model) : '';
+            var cutHost = document.createElement('div');
+            cutHost.className = 'start2__card start2__card--cut';
+            cutHost.appendChild(cut);
+            wrap.appendChild(svgHost);
+            wrap.appendChild(cutHost);
+            preview.innerHTML = '';
+            preview.appendChild(wrap);
+            var svg = svgHost.querySelector('svg');
+            if (svg) { svg.setAttribute('preserveAspectRatio', 'xMidYMid meet'); svg.style.width = '100%'; svg.style.height = '100%'; }
+
+            cut.toBlob(function (blob) {
+              if (!blob) { statusEl.textContent = '透明图生成失败，换一张试试。'; return; }
+              picked = { model: model, blob: blob, name: f.name };
+              go.disabled = false;
+              var PNAME = { solid: '纯色', patch: '奶牛', tabby: '虎斑', socks: '白袜' };
+              statusEl.innerHTML = '读到：毛色 <b style="color:' + model.coat + '">' + model.coat.toUpperCase() + '</b>'
+                + ' · ' + (PNAME[model.pattern] || '纯色')
+                + '<br><span style="color:var(--muted)">左边是按照片生成的平面形象，右边是抠出来的透明图。不满意可以重选。</span>';
+            }, 'image/png');
+          };
+          img.onerror = function () { URL.revokeObjectURL(url); statusEl.textContent = '这张图读不出来，换一张试试。'; };
+          img.src = url;
+          file.value = '';
+        };
+
+        go.addEventListener('click', function () {
+          if (!picked) return;
+          go.disabled = true;
+          go.textContent = '正在建小屋…';
+          var m = St.create({
+            name: '未命名',
+            species: picked.model.species,
+            coat: picked.model.coat,
+            pattern: picked.model.pattern,
+            body: picked.model.body,
+            model: picked.model
+          });
+          St.addCutout(picked.blob, picked.name).then(function (meta) {
+            St.update(m.id, {
+              photoPetId: meta.id,
+              appearance: 'photo',
+              model: picked.model,
+              coat: picked.model.coat,
+              pattern: picked.model.pattern
+            });
+            location.hash = '#/create?draft=' + encodeURIComponent(m.id);
+          }).catch(function () {
+            location.hash = '#/create?draft=' + encodeURIComponent(m.id);
+          });
+        });
+      }
+    };
+  }
+
   window.Pages = {
     home: home,
     garden: garden,
@@ -1359,6 +1573,8 @@
     studio: studio,
     play: play,
     about: about,
+    login: login,
+    start: start,
     memCard: memCard,
     esc: esc
   };

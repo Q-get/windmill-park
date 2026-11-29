@@ -642,6 +642,47 @@
     return { days: Math.round((next - today) / 86400000), date: parts[1] + ' 月 ' + parts[2] + ' 日' };
   }
 
+  /* ---------- 本地账号（没有后端，只存在这台浏览器） ---------- */
+  var USER_KEY = 'windmillpark.user';
+
+  function getUser() {
+    try {
+      var raw = localStorage.getItem(USER_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  function setUser(u) {
+    try {
+      localStorage.setItem(USER_KEY, JSON.stringify(u));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function clearUser() {
+    try { localStorage.removeItem(USER_KEY); } catch (e) { /* ignore */ }
+  }
+
+  /** 头像压成 200px 的 dataURL，直接塞进 user 对象 */
+  function compressAvatar(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var s = 200;
+        var cv = document.createElement('canvas');
+        cv.width = s; cv.height = s;
+        var ctx = cv.getContext('2d');
+        var side = Math.min(img.naturalWidth, img.naturalHeight);
+        ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, s, s);
+        URL.revokeObjectURL(url);
+        try { resolve(cv.toDataURL('image/jpeg', 0.82)); } catch (e) { reject(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('图片读不出来')); };
+      img.src = url;
+    });
+  }
+
   window.Store = {
     SECTIONS: SECTIONS,
     PLOTS: PLOTS,
@@ -677,6 +718,10 @@
     relTime: relTime,
     anniversary: anniversary,
     uid: uid,
+    getUser: getUser,
+    setUser: setUser,
+    clearUser: clearUser,
+    compressAvatar: compressAvatar,
     idbSupported: function () { return idbOk; }
   };
 })();

@@ -48,6 +48,8 @@
       else if (r.name === 'memorial') page = window.Pages.memorial(r);
       else if (r.name === 'studio') page = window.Pages.studio(r);
       else if (r.name === 'play') page = window.Pages.play(r);
+      else if (r.name === 'login') page = window.Pages.login(r);
+      else if (r.name === 'start') page = window.Pages.start(r);
       else if (r.name === 'create') page = window.Wizard.create(r);
       else if (r.name === 'about') page = window.Pages.about(r);
       else page = notFound(r);
@@ -73,6 +75,15 @@
     var activeMap = { home: 'home', garden: 'garden', memorial: 'garden', studio: 'studio', about: 'about', play: 'garden' };
     document.body.classList.toggle('is-play', r.name === 'play');
     var active = activeMap[r.name] || null;
+    // 右上角：登录 / 昵称
+    var navUser = document.getElementById('navUser');
+    if (navUser) {
+      var u = window.Store && window.Store.getUser ? window.Store.getUser() : null;
+      navUser.textContent = u ? u.name : '登录';
+      navUser.setAttribute('href', u ? '#/start' : '#/login');
+      navUser.title = u ? '你好，' + u.name + '（点这里继续按照片生成）' : '登录 / 建档';
+    }
+
     navLinks.querySelectorAll('a').forEach(function (a) {
       var route = a.getAttribute('data-route').replace('/', '') || 'home';
       a.classList.toggle('is-active', !!active && route === active);
@@ -103,6 +114,8 @@
       play: '和它玩 · 风车乐园',
 
       create: '建一间小屋 · 风车乐园',
+      login: '登录 · 风车乐园',
+      start: '按照片生成形象 · 风车乐园',
       about: '关于 · 风车乐园'
     };
     return map[r.name] || '风车乐园 · 宠物乐园';

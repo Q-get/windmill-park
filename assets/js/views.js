@@ -148,7 +148,7 @@
         <div class="hero__copy">
           <span class="eyebrow">宠物乐园 · Pet Paradise</span>
           <h1>让它在草地上，<br><em>再跑一次</em>。</h1>
-          <p class="lead">三十六块草地，三十六间写着名字的小屋。照片、影像和一座可以转动的三维模型，都放在它的家里。</p>
+          <p class="lead">三十六块草地，三十六间写着名字的小屋。照片、影像和一张能换成本尊的插画，都放在它的家里。</p>
           <div class="hero__cta">
             <a class="btn btn--primary btn--lg" href="#/create">建一间小屋 ${ICO('arrow', 16)}</a>
             <a class="btn btn--ghost btn--lg" href="#/garden">走进乐园</a>
@@ -158,7 +158,7 @@
           <div class="hero__stat"><b>${St.PLOTS.length}</b><span>块草地与门牌</span></div>
           <div class="hero__stat"><b>${list.length}</b><span>间小屋亮着灯</span></div>
           <div class="hero__stat"><b>${freeCount}</b><span>块空地还等着</span></div>
-          <div class="hero__stat"><b>${statueCount}</b><span>座三维模型</span></div>
+          <div class="hero__stat"><b>${statueCount}</b><span>张形象插画</span></div>
         </div>
       </div>
       <div class="hero__scroll" aria-hidden="true"></div>
@@ -188,8 +188,8 @@
           <article class="feature">
             <span class="feature__no">03 / 模型</span>
             <div class="feature__icon">${ICO('cube', 44)}</div>
-            <h3>三维模型</h3>
-            <p>用毛色、体型和花纹拼出一座三维模型，可以选彩色、石膏或者铜。拖一拖，就能从任何角度再看看它。</p>
+            <h3>平面形象</h3>
+            <p>用毛色、体型和花纹画一张它的插画，可以选彩色、石膏或者铜。也可以直接上传照片，让形象换成它本来的样子。</p>
             <a class="feature__link" href="#/studio">去模型工坊 ${ICO('arrow', 14)}</a>
           </article>
         </div>
@@ -377,7 +377,7 @@
     var model = m.model || { species: m.species, coat: m.coat, pattern: m.pattern, body: m.body, collar: m.collar, collarColor: m.collarColor, material: 'color' };
     var story = (m.story || []).filter(Boolean);
     var messages = m.messages || [];
-    /* 选过真实照片就用照片当主形象，没选过才显示 3D 雕像 */
+    /* 选过真实照片就用照片当主形象，没选过才显示插画 */
     var usePhoto = m.appearance === 'photo' && !!m.photoPetId;
 
     var html = `
@@ -393,15 +393,15 @@
             <div class="mem-stage__floor" aria-hidden="true"></div>
             ${usePhoto
               ? `<img class="mem-stage__photo" id="memPhoto" alt="${esc(m.name)}的真实照片形象">`
-              : `<canvas class="mem-stage__canvas" id="statue" aria-label="${esc(m.name)}的三维模型，可拖动旋转"></canvas>`}
+              : `<canvas class="mem-stage__canvas" id="statue" aria-label="${esc(m.name)}的形象插画"></canvas>`}
             <div class="mem-stage__bar">
               ${usePhoto ? '' : `<div class="seg" id="matSeg">
                 <button data-mat="color" class="${(model.material || 'stone') === 'color' ? 'is-on' : ''}">彩色</button>
                 <button data-mat="stone" class="${(model.material || 'stone') === 'stone' ? 'is-on' : ''}">石膏</button>
                 <button data-mat="bronze" class="${(model.material || 'stone') === 'bronze' ? 'is-on' : ''}">铜</button>
               </div>`}
-              <span class="mem-stage__hint">${usePhoto ? '真实照片形象' : '拖动旋转 · 滚轮缩放'}</span>
-              ${m.photoPetId ? `<button class="mem-stage__swap" data-swap-appearance type="button">${usePhoto ? '看 3D 雕像' : '看真实照片'}</button>` : ''}
+              <span class="mem-stage__hint">${usePhoto ? '真实照片形象' : '平面插画 · 按参数变化'}</span>
+              ${m.photoPetId ? `<button class="mem-stage__swap" data-swap-appearance type="button">${usePhoto ? '看插画' : '看真实照片'}</button>` : ''}
             </div>
           </div>
 
@@ -512,7 +512,7 @@
       mount: function (root) {
         hydrate(root);
 
-        /* 真实照片形象（选过照片时替换 3D 雕像） */
+        /* 真实照片形象（选过照片时替换插画） */
         var photoEl = root.querySelector('#memPhoto');
         if (photoEl && m.photoPetId) {
           St.mediaURL(m.photoPetId).then(function (url) {
@@ -530,7 +530,7 @@
           });
         }
 
-        /* 3D 雕像 */
+        /* 形象插画 */
         var canvas = root.querySelector('#statue');
         var viewer = null;
         if (canvas && window.Pet3D && window.Pet3D.supported()) {
@@ -546,15 +546,6 @@
           fallback.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;padding:20px';
           fallback.innerHTML = S.petBust(m.species, m.coat, { w: 220, h: 220 });
           canvas.parentNode.insertBefore(fallback, canvas.nextSibling);
-        }
-        /* 这间小屋保存过 AI 重建的网格就换成它 */
-        if (viewer && model.scanId && St.getScan) {
-          St.getScan(model.scanId).then(function (geo) {
-            if (!geo) return;
-            viewer.setRawGeo(geo, { dist: 3.2 });
-            var hint = root.querySelector('.mem-stage__hint');
-            if (hint) hint.textContent = '拖动旋转 · 滚轮缩放 · AI 重建';
-          }).catch(function () {});
         }
         var seg = root.querySelector('#matSeg');
         if (seg) {
@@ -705,7 +696,7 @@
   };
 
   /* =========================================================
-     雕像工坊
+     形象工坊
      ========================================================= */
   function studio(route) {
     var forId = route.query.for || '';
@@ -726,7 +717,7 @@
       <div class="wrap">
         <div class="crumbs"><a href="#/">首页</a><span>/</span><span>模型工坊</span></div>
         <h1 class="h1">把它做出来，<br>再好好看一次。</h1>
-        <p class="lead">选物种、体型、毛色和花纹，生成一座低多边形模型。可以换成石膏或铜——像它真的站在草地上。</p>
+        <p class="lead">选物种、体型、毛色和花纹，画一张它的平面插画。可以换成石膏或铜的色调，也可以上传照片取色。</p>
       </div>
     </section>
     <section class="section section--tight">
@@ -736,7 +727,7 @@
           <div class="stage reveal">
             <div class="stage__inner">
               <div class="stage__floor" aria-hidden="true"></div>
-              <canvas id="studioCanvas" aria-label="宠物模型预览，可拖动旋转"></canvas>
+              <canvas id="studioCanvas" aria-label="宠物形象预览"></canvas>
               <div class="stage__top">
                 <span class="tag tag--gold" id="stageLabel">汉白玉</span>
                 <span class="tag tag--plain" id="stageSpecies">猫 · 中型</span>
@@ -756,14 +747,6 @@
           </div>
 
           <aside class="studio-panel reveal">
-            <div class="photo-fit">
-              <div class="photo-fit__head">
-                <b>AI 立体模型</b>
-                <button class="photo-fit__btn" id="aiBtn" type="button">选照片</button>
-              </div>
-              <p class="fine" style="margin-top:6px" id="aiHint">用本机 GPU 从一张照片重建实体模型，约 10 秒。全身、侧一点、背景干净的照片效果最好。</p>
-              <div class="photo-fit__out" id="aiOut"></div>
-            </div>
             <div class="photo-fit">
               <div class="photo-fit__head">
                 <b>用照片生成</b>
@@ -819,7 +802,7 @@
               </div>
             </div>
             <div class="panel-foot">
-              <p class="fine">低多边形雕像由程序生成，不是照片扫描。等你上传了足够多的正面、侧面照片，将来的版本可以把它们重建成真正的三维模型。</p>
+              <p class="fine">形象是程序按参数画的平面插画，不是照片扫描。上传照片可以读出毛色和花纹，自动套到插画上。</p>
               <button class="btn btn--primary btn--block" id="saveModel">${target ? '保存到这间小屋' : '用这个模型建一间小屋'}</button>
               ${target ? `<a class="btn btn--ghost btn--block" href="#/memorial/${encodeURIComponent(target.id)}">回到小屋</a>` : ''}
             </div>
@@ -841,19 +824,15 @@
       mount: function (root) {
         var canvas = root.querySelector('#studioCanvas');
         var viewer = window.Pet3D.supported() ? window.Pet3D.create(canvas, { autoRotate: true }) : null;
-        var scanGeo = null, scanActive = false;
         if (viewer) { viewer.setModel(model); viewer.setMaterial(model.material); }
         else {
           canvas.parentNode.innerHTML = '<div style="display:grid;place-items:center;height:100%;padding:30px">' +
             S.petBust(model.species, model.coat, { w: 240, h: 240 }) +
-            '<p class="fine" style="margin-top:12px">当前浏览器不支持 WebGL，无法预览三维模型。</p></div>';
+            '<p class="fine" style="margin-top:12px">当前浏览器不支持画布渲染，无法预览形象。</p></div>';
         }
 
         function sync() {
-          if (viewer) {
-            if (scanActive && scanGeo) viewer.setRawGeo(scanGeo);
-            else { viewer.setModel(model); viewer.setMaterial(model.material); }
-          }
+          if (viewer) { viewer.setModel(model); viewer.setMaterial(model.material); }
           root.querySelector('#lbSpecies').textContent = LABEL.species[model.species];
           root.querySelector('#lbBody').textContent = LABEL.body[model.body];
           root.querySelector('#lbCoat').textContent = model.coat.toUpperCase();
@@ -875,7 +854,6 @@
           if (opt) {
             var group = opt.closest('[data-group]').getAttribute('data-group');
             model[group] = opt.getAttribute('data-v');
-            scanActive = false;   /* 调参数就回到程序化模型 */
             sync();
             return;
           }
@@ -924,77 +902,12 @@
                 location.hash = '#/create?draft=' + encodeURIComponent(m.id);
               }
             };
-            if (scanActive && scanGeo && St.saveScan) {
-              St.saveScan(scanGeo).then(function (sid) { finish(sid); });
-            } else finish(null);
+            finish(null);
           }
         });
 
         var custom = root.querySelector('#customCoat');
         if (custom) custom.addEventListener('input', function () { model.coat = custom.value; sync(); });
-
-        /* ---- AI 立体模型（本地 Stable Fast 3D 服务，tools/sf3d/server.py） ---- */
-        var aiBtn = root.querySelector('#aiBtn');
-        var aiOut = root.querySelector('#aiOut');
-        var aiHint = root.querySelector('#aiHint');
-        var AI_BASE = 'http://127.0.0.1:8766';
-        var aiReady = false;
-
-        function b64ToF32(b64) {
-          var bin = atob(b64);
-          var u8 = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-          return new Float32Array(u8.buffer);
-        }
-
-        fetch(AI_BASE + '/health').then(function (r) { return r.json(); }).then(function (j) {
-          if (j && j.ok) {
-            aiReady = true;
-            if (aiHint) aiHint.textContent = '本地重建服务已就绪（' + (j.device || 'cpu') + '）。全身、侧一点、背景干净的照片效果最好，约 10 秒。';
-          }
-        }).catch(function () {
-          if (aiHint) aiHint.textContent = '本地重建服务没启动：先双击 start-sf3d.cmd，再刷新本页。';
-          if (aiBtn) aiBtn.disabled = true;
-        });
-
-        if (aiBtn) {
-          var aiInput = document.createElement('input');
-          aiInput.type = 'file';
-          aiInput.accept = 'image/*';
-          aiBtn.addEventListener('click', function () { aiInput.click(); });
-          aiInput.onchange = function () {
-            var f = aiInput.files && aiInput.files[0];
-            if (!f) return;
-            if (!aiReady) { UI.toast('本地重建服务没就绪。'); return; }
-            var url = URL.createObjectURL(f);
-            if (aiHint) aiHint.textContent = '重建中…（约 10 秒，别关页面）';
-            aiBtn.disabled = true;
-            fetch(AI_BASE + '/reconstruct', { method: 'POST', body: f })
-              .then(function (r) { return r.json(); })
-              .then(function (j) {
-                if (!j || !j.ok) throw new Error((j && j.error) || '重建失败');
-                scanGeo = { pos: b64ToF32(j.pos), nor: b64ToF32(j.nor), col: b64ToF32(j.col), count: j.count };
-                scanActive = true;
-                if (viewer) viewer.setRawGeo(scanGeo, { dist: 3.2 });
-                if (aiOut) {
-                  aiOut.classList.add('is-on');
-                  aiOut.innerHTML = '<img src="' + url + '" alt="">' +
-                    '<div style="display:flex;flex-wrap:wrap;gap:5px">' +
-                    '<span class="chip">' + Math.round(j.count / 3).toLocaleString() + ' 面</span>' +
-                    '<span class="chip">实体网格</span></div>';
-                }
-                if (aiHint) aiHint.textContent = '重建完成。点下面「保存到这间小屋」才会写进去。';
-                aiBtn.disabled = false;
-                UI.toast('立体模型已生成：' + Math.round(j.count / 3) + ' 个三角面');
-              })
-              .catch(function (err) {
-                UI.toast('重建失败：' + err.message);
-                if (aiHint) aiHint.textContent = '重建失败。换一张主体完整、背景干净的照片再试。';
-                aiBtn.disabled = false;
-              });
-            aiInput.value = '';
-          };
-        }
 
         /* ---- 用照片生成 ---- */
         var photoBtn = root.querySelector('#photoBtn');
@@ -1047,7 +960,7 @@
     UI.modal({
       title: '把真实的小猫养在草地上',
       body: `<p style="line-height:1.9">选择一张主体完整、背景简单的照片。浏览器会在本地抠图，不会上传图片。</p>
-        <p style="line-height:1.8;font-size:12px;color:var(--muted)">这是保留真实照片的 2.5D 形象，不是从单张照片还原完整三维身体。</p>
+        <p style="line-height:1.8;font-size:12px;color:var(--muted)">这是保留真实照片的平面形象，草地和访客也都是平面的。</p>
         <input id="petPhotoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
         <label class="photo-pet-drop" for="petPhotoFile">
           ${ICO('upload', 25)}<b>${m.photoPetId ? '换一张真实照片' : '选择小猫照片'}</b>
@@ -1143,7 +1056,7 @@
       collar: m.collar, collarColor: m.collarColor, material: 'color'
     };
     var usePhoto = m.appearance === 'photo' && !!m.photoPetId;
-    var hintDefault = 'WASD / 方向键 走动 · Shift 跑 · 拖动转视角 · 点它／按钮互动';
+    var hintDefault = 'WASD / 方向键 走动 · 点它 / 按钮互动';
 
     var html = `
     <section class="play">
@@ -1223,7 +1136,7 @@
         });
 
         if (!yard) {
-          fallback('3D 场景没能启动，可能是显卡驱动或浏览器限制。');
+          fallback('平面场景没能启动，刷新页面试试。');
           return;
         }
 
@@ -1348,7 +1261,7 @@
 
         <div class="play__labels" id="parkLabels" aria-hidden="true"></div>
         <div class="play__fx" id="parkFx" aria-hidden="true"></div>
-        <div class="play__hint" id="parkHint">WASD 走动 · 拖动转视角 · 1-5 给宠物下命令 · 走到小屋门口按 E 进去</div>
+        <div class="play__hint" id="parkHint">WASD 走动 · 1-5 给宠物下命令 · 走到小屋门口按 E 进去</div>
 
         <div class="play__prompt" id="parkPrompt" hidden>
           <span id="parkPromptText"></span>
@@ -1437,7 +1350,7 @@
           }
         });
 
-        if (!world) { fallback('3D 场景没能启动。'); return; }
+        if (!world) { fallback('平面场景没能启动。'); return; }
 
         enterBtn.addEventListener('click', function () { enter(curNear); });
 
@@ -1558,7 +1471,7 @@
             <li><b>为什么是乐园</b><p>比起“安放”，我们更愿意用“搬家”。它没有消失，只是搬去了一个更大的草地：那里有它的房子、它的名字、它的玩具，和一群同样被爱着的小家伙。这个说法更容易接受，也更适合常常去看看。</p></li>
             <li><b>固定的门牌</b><p>乐园分三片草地，共三十六间小屋。每间小屋认领时绑定的门牌号（比如 A-03）此后不会变动——不会因为时间、续费或者系统迁移被换到别处。编号本身就是一种承诺。</p></li>
             <li><b>照片与影像</b><p>照片压到长边 1600 像素后保存，视频保留原文件。它们存在浏览器的 IndexedDB 里，不上传、不二次压缩，也不需要登录。</p></li>
-            <li><b>三维模型</b><p>工坊里的模型是程序生成的低多边形形象：先选物种和体型，再挑毛色、花纹、项圈，最后选择彩色、石膏或铜。可以上传它的照片，从照片里读出主色和花纹，自动套到模型上——这不是三维重建，是把模型调到像它。</p></li>
+            <li><b>平面形象</b><p>整站都是平面的：草地、小屋、宠物、访客，全部是 Canvas 和 SVG 画的，没有 3D 渲染。工坊里先选物种和体型，再挑毛色、花纹、项圈和色调，就能得到一张它的插画；上传照片还能读出主色和花纹自动套上去。</p></li>
             <li><b>送花与点灯</b><p>送一束花、点一盏灯、留一句话，都只是给自己留个记号。我们不做排行榜，也不提醒你“该去看看了”——想去的时候去就好。</p></li>
           </div>
         </div>
@@ -1585,7 +1498,7 @@
           <div class="side-panel" style="margin-top:18px">
             <ul class="about-list" style="margin-top:14px;border-top:0">
               <li style="padding-top:0"><b>需要后端</b><p>账号体系、对象存储（照片/视频）、门牌登记与实名管理、纪念日提醒。</p></li>
-              <li><b>三维重建</b><p>上传 20–40 张多角度照片，用摄影测量或 Gaussian Splatting 重建真实模型，替代现在的参数化形象。</p></li>
+              <li><b>更多形象模板</b><p>现在的插画是按物种+体型生成的几套底稿；以后可以按品种细化（柯基、布偶、垂耳兔……），也支持上传照片当主形象。</p></li>
               <li><b>实体延伸</b><p>门口的木牌、纪念相册、周年那天的草地小聚。</p></li>
             </ul>
           </div>

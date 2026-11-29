@@ -547,6 +547,15 @@
           fallback.innerHTML = S.petBust(m.species, m.coat, { w: 220, h: 220 });
           canvas.parentNode.insertBefore(fallback, canvas.nextSibling);
         }
+        /* 这间小屋保存过 AI 重建的网格就换成它 */
+        if (viewer && model.scanId && St.getScan) {
+          St.getScan(model.scanId).then(function (geo) {
+            if (!geo) return;
+            viewer.setRawGeo(geo, { dist: 3.2 });
+            var hint = root.querySelector('.mem-stage__hint');
+            if (hint) hint.textContent = '拖动旋转 · 滚轮缩放 · AI 重建';
+          }).catch(function () {});
+        }
         var seg = root.querySelector('#matSeg');
         if (seg) {
           seg.addEventListener('click', function (e) {
@@ -749,6 +758,14 @@
           <aside class="studio-panel reveal">
             <div class="photo-fit">
               <div class="photo-fit__head">
+                <b>AI 立体模型</b>
+                <button class="photo-fit__btn" id="aiBtn" type="button">选照片</button>
+              </div>
+              <p class="fine" style="margin-top:6px" id="aiHint">用本机 GPU 从一张照片重建实体模型，约 10 秒。全身、侧一点、背景干净的照片效果最好。</p>
+              <div class="photo-fit__out" id="aiOut"></div>
+            </div>
+            <div class="photo-fit">
+              <div class="photo-fit__head">
                 <b>用照片生成</b>
                 <button class="photo-fit__btn" id="photoBtn" type="button">选照片</button>
               </div>
@@ -824,6 +841,7 @@
       mount: function (root) {
         var canvas = root.querySelector('#studioCanvas');
         var viewer = window.Pet3D.supported() ? window.Pet3D.create(canvas, { autoRotate: true }) : null;
+        var scanGeo = null, scanActive = false;
         if (viewer) { viewer.setModel(model); viewer.setMaterial(model.material); }
         else {
           canvas.parentNode.innerHTML = '<div style="display:grid;place-items:center;height:100%;padding:30px">' +
@@ -832,7 +850,10 @@
         }
 
         function sync() {
-          if (viewer) { viewer.setModel(model); viewer.setMaterial(model.material); }
+          if (viewer) {
+            if (scanActive && scanGeo) viewer.setRawGeo(scanGeo);
+            else { viewer.setModel(model); viewer.setMaterial(model.material); }
+          }
           root.querySelector('#lbSpecies').textContent = LABEL.species[model.species];
           root.querySelector('#lbBody').textContent = LABEL.body[model.body];
           root.querySelector('#lbCoat').textContent = model.coat.toUpperCase();
@@ -854,6 +875,7 @@
           if (opt) {
             var group = opt.closest('[data-group]').getAttribute('data-group');
             model[group] = opt.getAttribute('data-v');
+            scanActive = false;   /* 调参数就回到程序化模型 */
             sync();
             return;
           }
@@ -876,34 +898,103 @@
           }
           if (e.target.closest('#resetView')) { if (viewer) viewer.resetView(); return; }
           if (e.target.closest('#saveModel')) {
-            if (target) {
-              target.model = Object.assign({}, model);
-              target.coat = model.coat;
-              target.pattern = model.pattern;
-              target.species = model.species;
-              target.body = model.body;
-              St.update(target.id, {
-                model: target.model, coat: target.coat, pattern: target.pattern,
-                species: target.species, body: target.body
-              });
-              UI.toast('模型已保存。');
-            } else {
-              var m = St.create({
-                name: '未命名',
-                species: model.species,
-                coat: model.coat,
-                pattern: model.pattern,
-                body: model.body,
-                model: Object.assign({}, model)
-              });
-              UI.toast('已留下一块空地，接着补充资料吧。');
-              location.hash = '#/create?draft=' + encodeURIComponent(m.id);
-            }
+            var finish = function (scanId) {
+              if (scanId) model.scanId = scanId;
+              if (target) {
+                target.model = Object.assign({}, model);
+                target.coat = model.coat;
+                target.pattern = model.pattern;
+                target.species = model.species;
+                target.body = model.body;
+                St.update(target.id, {
+                  model: target.model, coat: target.coat, pattern: target.pattern,
+                  species: target.species, body: target.body
+                });
+                UI.toast(scanId ? '立体模型已保存到这间小屋。' : '模型已保存。');
+              } else {
+                var m = St.create({
+                  name: '未命名',
+                  species: model.species,
+                  coat: model.coat,
+                  pattern: model.pattern,
+                  body: model.body,
+                  model: Object.assign({}, model)
+                });
+                UI.toast('已留下一块空地，接着补充资料吧。');
+                location.hash = '#/create?draft=' + encodeURIComponent(m.id);
+              }
+            };
+            if (scanActive && scanGeo && St.saveScan) {
+              St.saveScan(scanGeo).then(function (sid) { finish(sid); });
+            } else finish(null);
           }
         });
 
         var custom = root.querySelector('#customCoat');
         if (custom) custom.addEventListener('input', function () { model.coat = custom.value; sync(); });
+
+        /* ---- AI 立体模型（本地 Stable Fast 3D 服务，tools/sf3d/server.py） ---- */
+        var aiBtn = root.querySelector('#aiBtn');
+        var aiOut = root.querySelector('#aiOut');
+        var aiHint = root.querySelector('#aiHint');
+        var AI_BASE = 'http://127.0.0.1:8766';
+        var aiReady = false;
+
+        function b64ToF32(b64) {
+          var bin = atob(b64);
+          var u8 = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          return new Float32Array(u8.buffer);
+        }
+
+        fetch(AI_BASE + '/health').then(function (r) { return r.json(); }).then(function (j) {
+          if (j && j.ok) {
+            aiReady = true;
+            if (aiHint) aiHint.textContent = '本地重建服务已就绪（' + (j.device || 'cpu') + '）。全身、侧一点、背景干净的照片效果最好，约 10 秒。';
+          }
+        }).catch(function () {
+          if (aiHint) aiHint.textContent = '本地重建服务没启动：先双击 start-sf3d.cmd，再刷新本页。';
+          if (aiBtn) aiBtn.disabled = true;
+        });
+
+        if (aiBtn) {
+          var aiInput = document.createElement('input');
+          aiInput.type = 'file';
+          aiInput.accept = 'image/*';
+          aiBtn.addEventListener('click', function () { aiInput.click(); });
+          aiInput.onchange = function () {
+            var f = aiInput.files && aiInput.files[0];
+            if (!f) return;
+            if (!aiReady) { UI.toast('本地重建服务没就绪。'); return; }
+            var url = URL.createObjectURL(f);
+            if (aiHint) aiHint.textContent = '重建中…（约 10 秒，别关页面）';
+            aiBtn.disabled = true;
+            fetch(AI_BASE + '/reconstruct', { method: 'POST', body: f })
+              .then(function (r) { return r.json(); })
+              .then(function (j) {
+                if (!j || !j.ok) throw new Error((j && j.error) || '重建失败');
+                scanGeo = { pos: b64ToF32(j.pos), nor: b64ToF32(j.nor), col: b64ToF32(j.col), count: j.count };
+                scanActive = true;
+                if (viewer) viewer.setRawGeo(scanGeo, { dist: 3.2 });
+                if (aiOut) {
+                  aiOut.classList.add('is-on');
+                  aiOut.innerHTML = '<img src="' + url + '" alt="">' +
+                    '<div style="display:flex;flex-wrap:wrap;gap:5px">' +
+                    '<span class="chip">' + Math.round(j.count / 3).toLocaleString() + ' 面</span>' +
+                    '<span class="chip">实体网格</span></div>';
+                }
+                if (aiHint) aiHint.textContent = '重建完成。点下面「保存到这间小屋」才会写进去。';
+                aiBtn.disabled = false;
+                UI.toast('立体模型已生成：' + Math.round(j.count / 3) + ' 个三角面');
+              })
+              .catch(function (err) {
+                UI.toast('重建失败：' + err.message);
+                if (aiHint) aiHint.textContent = '重建失败。换一张主体完整、背景干净的照片再试。';
+                aiBtn.disabled = false;
+              });
+            aiInput.value = '';
+          };
+        }
 
         /* ---- 用照片生成 ---- */
         var photoBtn = root.querySelector('#photoBtn');

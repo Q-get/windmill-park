@@ -771,6 +771,15 @@
 
     return {
       setModel: setModel,
+      /* 直接喂一份网格（AI 重建的结果）：{pos,nor,col,count} */
+      setRawGeo: function (geo, o) {
+        o = o || {};
+        current = { geo: geo, scale: 1, targetY: o.targetY || 0.75, dist: o.dist || 3.4 };
+        state.target = current.targetY;
+        state.dist = current.dist;
+        upload(geo);
+        requestDraw();
+      },
       setMaterial: setMaterial,
       setAutoRotate: setAutoRotate,
       resetView: resetView,

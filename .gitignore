@@ -28,3 +28,14 @@ Thumbs.db
 
 # 生成的文档（由 proposal/build_proposal.py 产出）
 proposal/_*.docx
+
+# 本地三维重建服务的依赖与权重（约 8G）
+tools/sf3d/lib/
+tools/sf3d/weights/
+tools/sf3d/hf/
+tools/sf3d/u2net/
+tools/sf3d/stable-fast-3d-main/
+tools/sf3d/sf3d.zip
+tools/sf3d/*.npz
+tools/sf3d/*.png
+tools/sf3d/*.jpg

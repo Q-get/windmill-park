@@ -122,7 +122,7 @@
     });
   }
 
-  /* ---------- 照片重建的网格 ---------- */
+  /* ---------- 重建网格（仅用于旧数据和备份，当前没有功能再生产它们） ---------- */
   function saveScan(geo) {
     var id = uid('sc');
     return openDB().then(function (db) {

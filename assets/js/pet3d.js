@@ -771,14 +771,6 @@
 
     return {
       setModel: setModel,
-      setRawGeo: function (geo, o) {
-        o = o || {};
-        current = { geo: geo, scale: 1, targetY: o.targetY || 0.75, dist: o.dist || 3.6 };
-        state.target = current.targetY;
-        state.dist = current.dist;
-        upload(geo);
-        requestDraw();
-      },
       setMaterial: setMaterial,
       setAutoRotate: setAutoRotate,
       resetView: resetView,

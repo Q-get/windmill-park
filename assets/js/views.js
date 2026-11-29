@@ -732,20 +732,6 @@
               <p class="fine" style="margin-top:6px">从照片里取毛色和花纹，套到模型上。最多 3 张，只在本地处理。</p>
               <div class="photo-fit__out" id="photoOut"></div>
             </div>
-            <div class="photo-fit">
-              <div class="photo-fit__head">
-                <b>照片重建 <span class="tag tag--plain" style="font-size:10px;padding:2px 7px">实验</span></b>
-                <span class="fine" id="scanInfo">正面 + 侧面</span>
-              </div>
-              <p class="fine" style="margin-top:6px">两张照片、背景干净一点。按轮廓求交算出三维外壳，再用照片上色。</p>
-              <div class="scan-slots">
-                <button class="scan-slot" data-slot="0" type="button"><i>＋</i><span>正面</span></button>
-                <button class="scan-slot" data-slot="1" type="button"><i>＋</i><span>右侧</span></button>
-                <button class="scan-slot" data-slot="2" type="button"><i>＋</i><span>背面</span></button>
-                <button class="scan-slot" data-slot="3" type="button"><i>＋</i><span>左侧</span></button>
-              </div>
-              <button class="btn btn--ghost btn--block btn--sm" id="scanGo" type="button" disabled style="margin-top:10px">生成三维模型</button>
-            </div>
             <div class="ctrl">
               <div class="ctrl__label">物种 <b id="lbSpecies">猫</b></div>
               <div class="opts" data-group="species">
@@ -815,7 +801,6 @@
       mount: function (root) {
         var canvas = root.querySelector('#studioCanvas');
         var viewer = window.Pet3D.supported() ? window.Pet3D.create(canvas, { autoRotate: true }) : null;
-        var scanGeo = null, scanActive = false;
         if (viewer) { viewer.setModel(model); viewer.setMaterial(model.material); }
         else {
           canvas.parentNode.innerHTML = '<div style="display:grid;place-items:center;height:100%;padding:30px">' +
@@ -824,10 +809,7 @@
         }
 
         function sync() {
-          if (viewer) {
-            if (scanActive && scanGeo) viewer.setRawGeo(scanGeo);
-            else { viewer.setModel(model); viewer.setMaterial(model.material); }
-          }
+          if (viewer) { viewer.setModel(model); viewer.setMaterial(model.material); }
           root.querySelector('#lbSpecies').textContent = LABEL.species[model.species];
           root.querySelector('#lbBody').textContent = LABEL.body[model.body];
           root.querySelector('#lbCoat').textContent = model.coat.toUpperCase();
@@ -849,7 +831,6 @@
           if (opt) {
             var group = opt.closest('[data-group]').getAttribute('data-group');
             model[group] = opt.getAttribute('data-v');
-            scanActive = false;
             sync();
             return;
           }
@@ -872,166 +853,34 @@
           }
           if (e.target.closest('#resetView')) { if (viewer) viewer.resetView(); return; }
           if (e.target.closest('#saveModel')) {
-            var finish = function (scanId) {
-              if (scanId) model.scanId = scanId;
-              else if (!scanActive) delete model.scanId;
-              if (target) {
-                target.model = Object.assign({}, model);
-                target.coat = model.coat;
-                target.pattern = model.pattern;
-                target.species = model.species;
-                target.body = model.body;
-                St.update(target.id, {
-                  model: target.model, coat: target.coat, pattern: target.pattern,
-                  species: target.species, body: target.body
-                });
-                UI.toast(scanId ? '重建模型已保存。' : '模型已保存。');
-              } else {
-                var m = St.create({
-                  name: '未命名',
-                  species: model.species,
-                  coat: model.coat,
-                  pattern: model.pattern,
-                  body: model.body,
-                  model: Object.assign({}, model)
-                });
-                UI.toast('已留下一块空地，接着补充资料吧。');
-                location.hash = '#/create?draft=' + encodeURIComponent(m.id);
-              }
-            };
-            if (scanActive && scanGeo && St.saveScan) {
-              St.saveScan(scanGeo).then(function (sid) { finish(sid); });
-            } else finish(null);
+            if (target) {
+              target.model = Object.assign({}, model);
+              target.coat = model.coat;
+              target.pattern = model.pattern;
+              target.species = model.species;
+              target.body = model.body;
+              St.update(target.id, {
+                model: target.model, coat: target.coat, pattern: target.pattern,
+                species: target.species, body: target.body
+              });
+              UI.toast('模型已保存。');
+            } else {
+              var m = St.create({
+                name: '未命名',
+                species: model.species,
+                coat: model.coat,
+                pattern: model.pattern,
+                body: model.body,
+                model: Object.assign({}, model)
+              });
+              UI.toast('已留下一块空地，接着补充资料吧。');
+              location.hash = '#/create?draft=' + encodeURIComponent(m.id);
+            }
           }
         });
 
         var custom = root.querySelector('#customCoat');
         if (custom) custom.addEventListener('input', function () { model.coat = custom.value; sync(); });
-
-        /* ---- 照片重建：本地 AI 服务优先，没有就用四视图轮廓 ---- */
-        var scanImgs = [null, null, null, null];
-        var scanFiles = [null, null, null, null];
-        var scanServer = null;
-        var scanInfoEl = root.querySelector('#scanInfo');
-        var scanBtn = root.querySelector('#scanGo');
-        var slotEls = Array.prototype.slice.call(root.querySelectorAll('.scan-slot'));
-
-        function refreshScan() {
-          var n = 0;
-          scanImgs.forEach(function (x) { if (x) n++; });
-          if (scanBtn) scanBtn.disabled = n < 1;
-          if (scanInfoEl && !scanServer) {
-            scanInfoEl.textContent = n === 0 ? '正面 + 至少一个侧面'
-              : n + '/4 张' + (n < 2 ? ' · 再补一个侧面' : ' · 可以生成了');
-          }
-        }
-
-        /* 探测本地重建服务（tools/recon/server.py） */
-        function probeScanServer() {
-          var base = 'http://127.0.0.1:8765';
-          fetch(base + '/health', { method: 'GET' }).then(function (r) {
-            return r.ok ? r.json() : null;
-          }).then(function (j) {
-            if (j && j.ok) {
-              scanServer = base;
-              if (scanInfoEl) scanInfoEl.textContent = '已连接本地 AI 重建';
-              if (scanBtn) scanBtn.disabled = !scanImgs[0];
-            }
-          }).catch(function () { /* 没有服务就用四视图 */ });
-        }
-
-        function b64ToF32(b64) {
-          var bin = atob(b64);
-          var u8 = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-          return new Float32Array(u8.buffer);
-        }
-
-        function pickScan(idx) {
-          var inp = document.createElement('input');
-          inp.type = 'file';
-          inp.accept = 'image/*';
-          inp.onchange = function () {
-            var f = inp.files && inp.files[0];
-            if (!f) return;
-            var url = URL.createObjectURL(f);
-            var img = new Image();
-            img.onload = function () {
-              scanImgs[idx] = img;
-              scanFiles[idx] = f;
-              var el = slotEls[idx];
-              if (el) { el.style.backgroundImage = 'url(' + url + ')'; el.classList.add('has-photo'); }
-              refreshScan();
-            };
-            img.onerror = function () { UI.toast('这张照片读不出来。'); };
-            img.src = url;
-          };
-          inp.click();
-        }
-        slotEls.forEach(function (el, idx) {
-          el.addEventListener('click', function () { pickScan(idx); });
-        });
-        refreshScan();
-        probeScanServer();
-
-        if (scanBtn) {
-          scanBtn.addEventListener('click', function () {
-            var views = [];
-            scanImgs.forEach(function (img, i) { if (img) views.push({ img: img, yaw: i * Math.PI / 2 }); });
-            if (!views.length) return;
-
-            /* ① 本地 AI 服务：一张正面照就够 */
-            if (scanServer && scanFiles[0]) {
-              if (scanInfoEl) scanInfoEl.textContent = 'AI 重建中…约 1 分钟';
-              UI.toast('正在用本地模型重建，第一次会慢一点…');
-              var fd = scanFiles[0];
-              fetch(scanServer + '/reconstruct', { method: 'POST', body: fd })
-                .then(function (r) { return r.json(); })
-                .then(function (j) {
-                  if (!j || !j.ok) throw new Error((j && j.error) || '服务没有返回模型');
-                  scanGeo = {
-                    pos: b64ToF32(j.pos), nor: b64ToF32(j.nor), col: b64ToF32(j.col), count: j.count
-                  };
-                  scanActive = true;
-                  if (viewer) viewer.setRawGeo(scanGeo, { dist: 3.4 });
-                  if (scanInfoEl) scanInfoEl.textContent = (j.count / 3).toLocaleString() + ' 面 · AI';
-                  UI.toast('AI 重建完成：' + Math.round(j.count / 3) + ' 个三角面');
-                })
-                .catch(function (err) {
-                  UI.toast('AI 重建失败（' + err.message + '），改用四视图轮廓。');
-                  runHull(views);
-                });
-              return;
-            }
-            runHull(views);
-          });
-        }
-
-        function runHull(views) {
-          if (views.length < 2) { UI.toast('四视图重建至少要两张照片。'); refreshScan(); return; }
-          if (!window.Photogram) { UI.toast('重建脚本没加载。'); return; }
-          UI.toast('正在从 ' + views.length + ' 张照片算三维…');
-          if (scanInfoEl) scanInfoEl.textContent = '计算中…';
-          setTimeout(function () {
-            var r = window.Photogram.reconstruct(views, { resolution: 56 });
-            if (r.error) { UI.toast(r.error); refreshScan(); return; }
-            scanGeo = r.geo;
-            scanActive = true;
-            if (viewer) viewer.setRawGeo(scanGeo, { dist: 3.4 });
-            if (scanInfoEl) scanInfoEl.textContent = r.info.tris.toLocaleString() + ' 面 · ' + r.info.views + ' 视图';
-            UI.toast('重建完成：' + r.info.tris + ' 个三角面');
-          }, 30);
-        }
-        /* 打开时如果这间小屋已经有扫描模型，直接显示 */
-        if (base && base.scanId && viewer && St.getScan) {
-          St.getScan(base.scanId).then(function (geo) {
-            if (!geo) return;
-            scanGeo = geo;
-            scanActive = true;
-            viewer.setRawGeo(geo, { dist: 3.4 });
-            if (scanInfoEl) scanInfoEl.textContent = (geo.count / 3).toLocaleString() + ' 面（已保存）';
-          });
-        }
 
         /* ---- 用照片生成 ---- */
         var photoBtn = root.querySelector('#photoBtn');

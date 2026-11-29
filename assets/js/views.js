@@ -300,7 +300,6 @@
                     <span class="pdot"></span></a>`;
                 }).join('')}
               </div>
-              <a class="btn btn--ghost btn--block" style="margin-top:18px" href="#/park">走进公共草地</a>
               <a class="btn btn--primary btn--block" style="margin-top:10px" href="#/create">认领一块草地</a>
             </div>
           </aside>
@@ -1041,47 +1040,42 @@
   /* =========================================================
      草地 · 可走动的实体空间
      ========================================================= */
+  /* =========================================================
+     和它玩（Talking Tom 式：一个会学你说话的宠物）
+     ========================================================= */
   function play(route) {
     var m = St.get(route.id);
     if (!m) {
       return {
         html: `<section class="section"><div class="wrap center" style="padding:80px 0">
-          <h2 class="h2">这片草地找不到了</h2>
-          <p class="lead" style="margin-top:16px">也许小屋已经被移除。</p>
+          <h2 class="h2">这个小家伙找不到了</h2>
+          <p class="lead" style="margin-top:16px">也许小屋已经被移除，或者链接有误。</p>
           <a class="btn btn--primary" style="margin-top:28px" href="#/garden">回到乐园</a></div></section>`
       };
     }
     var model = m.model || {
       species: m.species, coat: m.coat, pattern: m.pattern, body: m.body,
-      collar: m.collar, collarColor: m.collarColor, material: 'color'
+      collar: m.collar, collarColor: m.collarColor
     };
     var usePhoto = m.appearance === 'photo' && !!m.photoPetId;
-    var hintDefault = 'WASD / 方向键 走动 · 点它 / 按钮互动';
 
     var html = `
-    <section class="play">
-      <div class="play__stage" id="playStage">
-        <canvas id="yard" class="play__canvas" aria-label="${esc(m.name)}的草地，可以拖动视角、和它玩"></canvas>
-        <img id="photoPet" class="photo-pet" alt="${esc(m.name)}的真实照片形象" hidden>
-        <div class="play__vignette" aria-hidden="true"></div>
-
-        <div class="play__top">
+    <section class="tom">
+      <div class="tom__stage" id="tomStage">
+        <div class="tom__top">
           <a class="play__back" href="#/memorial/${encodeURIComponent(m.id)}">${ICO('arrowLeft', 15)} 回到小屋</a>
-          <div class="play__who"><b>${esc(m.name)}</b><span>${esc(St.plotLabel(m.plot))}</span></div>
-          <div class="play__status" id="playStatus">正在走进草地…</div>
+          <div class="tom__who"><b>${esc(m.name)}</b><span>${esc(St.plotLabel(m.plot))}</span></div>
+          <div class="tom__status" id="tomStatus">摸摸它，或者按住麦克风说句话，它会用怪声音学一遍</div>
         </div>
 
-        <div class="play__fx" id="playFx" aria-hidden="true"></div>
-        <div class="play__hint" id="playHint">${hintDefault}</div>
-
-        <div class="play__joy" id="playJoy" aria-hidden="true"><i></i></div>
-
-        <div class="play__bar" role="toolbar" aria-label="和它玩">
-          <button class="play__btn" data-act="ball" type="button">${ICO('ball', 19)}<span>扔球</span></button>
-          <button class="play__btn" data-act="treat" type="button">${ICO('bone', 19)}<span>零食</span></button>
-          <button class="play__btn" data-act="call" type="button">${ICO('arrow', 19)}<span>叫它过来</span></button>
-          <button class="play__btn" data-act="pet" type="button">${ICO('paw', 19)}<span>摸摸它</span></button>
-          <button class="play__btn" data-act="${usePhoto ? 'model' : 'photo'}" type="button">${ICO(usePhoto ? 'cube' : 'camera', 19)}<span>${usePhoto ? '卡通形象' : '真实照片'}</span></button>
+        <div class="tom__bar" role="toolbar" aria-label="和它互动">
+          <button class="tom__btn tom__btn--mic" data-tom="talk" type="button" aria-label="按住说话">
+            <span class="tom__mic-dot"></span><b>按住说话</b>
+          </button>
+          <button class="tom__btn" data-tom="pat" type="button">${ICO('paw', 19)}<span>摸摸</span></button>
+          <button class="tom__btn" data-tom="feed" type="button">${ICO('bone', 19)}<span>喂食</span></button>
+          <button class="tom__btn" data-tom="sleep" type="button">${ICO('candle', 19)}<span>睡觉</span></button>
+          <button class="tom__btn" data-tom="photo" type="button">${ICO('camera', 19)}<span>${usePhoto ? '卡通形象' : '真实照片'}</span></button>
         </div>
       </div>
     </section>`;
@@ -1089,369 +1083,110 @@
     return {
       html: html,
       mount: function (root) {
-        var canvas = root.querySelector('#yard');
-        var statusEl = root.querySelector('#playStatus');
-        var hintEl = root.querySelector('#playHint');
-        var fxEl = root.querySelector('#playFx');
-        var photoEl = root.querySelector('#photoPet');
-        var ballBtn = root.querySelector('[data-act="ball"]');
-        var hintTimer = null;
+        var stage = root.querySelector('#tomStage');
+        var statusEl = root.querySelector('#tomStatus');
+        var hintDefault = '摸摸它，或者按住麦克风说句话，它会用怪声音学一遍';
 
-        function fallback(msg) {
-          if (!canvas) return;
-          var box = document.createElement('div');
-          box.className = 'play__fallback';
-          box.innerHTML = `<div class="play__fallback-art">${S.petBust(m.species, m.coat, { w: 200, h: 200 })}</div>
-            <h2 class="h2">这片草地需要 WebGL</h2>
-            <p class="lead">${msg}</p>
-            <a class="btn btn--primary" href="#/memorial/${encodeURIComponent(m.id)}">回到小屋看看它</a>`;
-          canvas.parentNode.insertBefore(box, canvas);
-          canvas.style.display = 'none';
-          if (statusEl) statusEl.textContent = '无法进入草地';
-        }
-
-        if (!window.Garden3D || !window.Garden3D.supported()) {
-          fallback('当前浏览器或显卡没有开启 3D 渲染，所以看不到这片草地。');
+        if (!window.PetPlay) {
+          if (stage) stage.innerHTML = '<div class="play__fallback">互动组件没加载，刷新一下页面。</div>';
           return;
         }
 
-        if (usePhoto && photoEl) {
-          photoEl.onload = function () { photoEl.hidden = false; };
-          photoEl.onerror = function () { photoEl.hidden = true; UI.toast('真实照片读取失败，已保留卡通形象。'); };
+        var pet = window.PetPlay.create(stage, { model: model, mode: usePhoto ? 'photo' : 'model' });
+        pet.setModel(model);
+
+        var photoImg = null;
+        if (m.photoPetId) {
           St.mediaURL(m.photoPetId).then(function (url) {
-            if (!url) { photoEl.hidden = true; UI.toast('没有找到已保存的真实照片，请重新上传。'); return; }
-            photoEl.src = url;
-          });
-        }
-
-        var yard = window.Garden3D.create(canvas, {
-          model: model,
-          photo: usePhoto ? photoEl : null,
-          fx: fxEl,
-          onStatus: function (s) { if (statusEl) statusEl.textContent = s; },
-          onMode: function () {
-            if (ballBtn) ballBtn.classList.remove('is-on');
-            if (hintEl) hintEl.textContent = hintDefault;
-          }
-        });
-
-        if (!yard) {
-          fallback('平面场景没能启动，刷新页面试试。');
-          return;
-        }
-
-        function setHint(text, ms) {
-          if (hintEl) hintEl.textContent = text;
-          clearTimeout(hintTimer);
-          if (ms) hintTimer = setTimeout(function () { if (hintEl) hintEl.textContent = hintDefault; }, ms);
-        }
-
-        /* 摇杆（触屏） */
-        var joy = root.querySelector('#playJoy');
-        var knob = joy && joy.querySelector('i');
-        var joyOn = false, joyId = null;
-        function joySet(e) {
-          var r = joy.getBoundingClientRect();
-          var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-          var dx = e.clientX - cx, dy = e.clientY - cy;
-          var max = Math.max(20, r.width / 2 - 14);
-          var d = Math.hypot(dx, dy) || 1;
-          if (d > max) { dx = dx / d * max; dy = dy / d * max; }
-          if (knob) knob.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
-          yard.setMove(dx / max, -dy / max);
-        }
-        function joyEnd() {
-          joyOn = false; joyId = null;
-          if (knob) knob.style.transform = '';
-          yard.setMove(0, 0);
-        }
-        if (joy) {
-          joy.addEventListener('pointerdown', function (e) {
-            e.preventDefault(); e.stopPropagation();
-            joyOn = true; joyId = e.pointerId;
-            try { joy.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-            joySet(e);
-          });
-          joy.addEventListener('pointermove', function (e) {
-            if (!joyOn || e.pointerId !== joyId) return;
-            e.preventDefault(); e.stopPropagation();
-            joySet(e);
-          });
-          ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
-            joy.addEventListener(ev, function (e) {
-              if (e.pointerId !== joyId) return;
-              e.stopPropagation();
-              joyEnd();
-            });
-          });
-        }
-
-        root.addEventListener('click', function (e) {
-          var b = e.target.closest('[data-act]');
-          if (!b) return;
-          var act = b.getAttribute('data-act');
-          clearTimeout(hintTimer);
-          if (act === 'photo') {
-            if (m.photoPetId) { St.update(m.id, { appearance: 'photo' }); location.reload(); }
-            else pickPhotoPet(m);
-            return;
-          }
-          if (act === 'model') {
-            St.update(m.id, { appearance: 'model' });
-            location.reload();
-            return;
-          }
-          if (act === 'ball') {
-            yard.setMode('ball');
-            b.classList.add('is-on');
-            setHint('点一下草地，把球扔到那里', 9000);
-            return;
-          }
-          if (ballBtn) ballBtn.classList.remove('is-on');
-          if (act === 'treat') { yard.giveTreat(); setHint('零食丢在它脚边了', 3200); }
-          if (act === 'call') { yard.callOver(); setHint('你叫了它一声', 3200); }
-          if (act === 'pet') { yard.petIt(); setHint('它凑过来了', 3200); }
-        });
-
-        root._destroy = function () {
-          var s = yard.stats();
-          var n = (s.pet || 0) + (s.call || 0) + (s.ball || 0) + (s.treat || 0);
-          if (n > 0) St.update(m.id, { playCount: (m.playCount || 0) + n, lastPlayed: Date.now() });
-          yard.destroy();
-        };
-      }
-    };
-  }
-
-  /* =========================================================
-     公共草地 · 同一片空间里的多位访客
-     ========================================================= */
-  function park() {
-    var houses = St.all().map(function (m) {
-      return { plot: m.plot, name: m.name, id: m.id, coat: m.coat, species: m.species };
-    });
-
-    var MY_PET = 'windmillpark.mypet';
-    function modelOf(m) {
-      if (!m) return window.Pet3D.DEFAULT_MODEL;
-      return m.model || {
-        species: m.species, coat: m.coat, pattern: m.pattern, body: m.body,
-        collar: m.collar, collarColor: m.collarColor, material: 'color'
-      };
-    }
-    var chosenId = '';
-    try { chosenId = localStorage.getItem(MY_PET) || ''; } catch (e) { /* ignore */ }
-    var chosen = chosenId ? St.get(chosenId) : null;
-    if (!chosen) {
-      var mineList = St.all().filter(function (m) { return m.mine; });
-      chosen = mineList[0] || St.all()[0] || null;
-    }
-
-    var html = `
-    <section class="play">
-      <div class="play__stage" id="parkStage">
-        <canvas id="parkCanvas" class="play__canvas" aria-label="公共草地，可以走动，也可以去别人的小屋"></canvas>
-        <div class="play__vignette" aria-hidden="true"></div>
-
-        <div class="play__top">
-          <a class="play__back" href="#/garden">${ICO('arrowLeft', 15)} 回到地图</a>
-          <div class="play__who"><b>公共草地</b><span>三十六间小屋都在这一片</span></div>
-          <div class="play__status" id="parkCount">园中只有你</div>
-        </div>
-
-        <div class="play__labels" id="parkLabels" aria-hidden="true"></div>
-        <div class="play__fx" id="parkFx" aria-hidden="true"></div>
-        <div class="play__hint" id="parkHint">WASD 走动 · 1-5 给宠物下命令 · 走到小屋门口按 E 进去</div>
-
-        <div class="play__prompt" id="parkPrompt" hidden>
-          <span id="parkPromptText"></span>
-          <button class="btn btn--primary btn--sm" id="parkEnter" type="button">进去看看</button>
-        </div>
-
-        <div class="park-tools">
-          <button class="park-tool" data-act="swap" type="button">${ICO('paw', 14)} 换一只</button>
-          <button class="park-tool" data-act="invite" type="button">${ICO('plus', 14)} 再开一位</button>
-          <button class="park-tool" data-act="home" type="button">${ICO('pin', 14)} 回到入口</button>
-        </div>
-
-        <div class="play__joy" id="parkJoy" aria-hidden="true"><i></i></div>
-
-        <div class="park-cmds" role="toolbar" aria-label="给宠物下命令">
-          <span class="park-cmds__who" id="parkPetName"></span>
-          <button class="cmd-btn" data-cmd="come" type="button">过来</button>
-          <button class="cmd-btn" data-cmd="sit" type="button">坐下</button>
-          <button class="cmd-btn" data-cmd="follow" type="button">跟着</button>
-          <button class="cmd-btn" data-cmd="spin" type="button">转圈</button>
-          <button class="cmd-btn" data-cmd="pet" type="button">摸摸</button>
-        </div>
-      </div>
-    </section>`;
-
-    return {
-      html: html,
-      mount: function (root) {
-        var canvas = root.querySelector('#parkCanvas');
-        var labels = root.querySelector('#parkLabels');
-        var countEl = root.querySelector('#parkCount');
-        var prompt = root.querySelector('#parkPrompt');
-        var promptText = root.querySelector('#parkPromptText');
-        var enterBtn = root.querySelector('#parkEnter');
-        var hintEl = root.querySelector('#parkHint');
-        var hintDefault = hintEl ? hintEl.textContent : '';
-        var hintTimer = null;
-        function setHint(text, ms) {
-          if (!hintEl) return;
-          hintEl.textContent = text;
-          clearTimeout(hintTimer);
-          if (ms) hintTimer = setTimeout(function () { hintEl.textContent = hintDefault; }, ms);
-        }
-        var curNear = null;
-
-        function fallback(msg) {
-          var box = document.createElement('div');
-          box.className = 'play__fallback';
-          box.innerHTML = `<h2 class="h2">这片草地需要 WebGL</h2><p class="lead">${msg}</p>
-            <a class="btn btn--primary" href="#/garden">回到地图</a>`;
-          canvas.parentNode.insertBefore(box, canvas);
-          canvas.style.display = 'none';
-        }
-        if (!window.Garden3D || !window.Garden3D.supported()) {
-          fallback('当前浏览器或显卡没有开启 3D 渲染。');
-          return;
-        }
-
-        function enter(h) {
-          if (!h) return;
-          location.hash = '#/play/' + encodeURIComponent(h.id);
-        }
-
-        var fx = root.querySelector('#parkFx');
-        var petNameEl = root.querySelector('#parkPetName');
-        if (petNameEl) petNameEl.textContent = chosen ? chosen.name : '';
-
-        var world = window.Garden3D.createPark(canvas, {
-          houses: houses,
-          labels: labels,
-          fx: fx,
-          petModel: modelOf(chosen),
-          onNear: function (h) {
-            curNear = h;
-            if (!h) { prompt.hidden = true; return; }
-            promptText.textContent = h.name + ' · ' + h.plot;
-            prompt.hidden = false;
-          },
-          onEnter: enter,
-          onCommand: function (name) {
-            var map = {
-              come: '它跑过来了', sit: '它坐下了', follow: '它跟在你后面',
-              spin: '转了个圈', pet: '凑过来蹭你的手'
+            if (!url) return;
+            var img = new Image();
+            img.onload = function () {
+              photoImg = img;
+              pet.setPhoto(img);
+              if (usePhoto) pet.setMode('photo');
             };
-            setHint((chosen ? chosen.name : '它') + ' ' + (map[name] || ''), 2400);
-          }
-        });
-
-        if (!world) { fallback('平面场景没能启动。'); return; }
-
-        enterBtn.addEventListener('click', function () { enter(curNear); });
-
-        /* 摇杆 */
-        var joy = root.querySelector('#parkJoy');
-        var knob = joy && joy.querySelector('i');
-        var joyOn = false, joyId = null;
-        function joySet(e) {
-          var r = joy.getBoundingClientRect();
-          var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-          var dx = e.clientX - cx, dy = e.clientY - cy;
-          var max = Math.max(20, r.width / 2 - 14);
-          var d = Math.hypot(dx, dy) || 1;
-          if (d > max) { dx = dx / d * max; dy = dy / d * max; }
-          if (knob) knob.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
-          world.setMove(dx / max, -dy / max);
+            img.src = url;
+          }).catch(function () {});
         }
-        function joyEnd() {
-          joyOn = false; joyId = null;
-          if (knob) knob.style.transform = '';
-          world.setMove(0, 0);
+
+        function say(text, ms) {
+          if (!statusEl) return;
+          statusEl.textContent = text;
+          clearTimeout(say._t);
+          if (ms) say._t = setTimeout(function () { statusEl.textContent = hintDefault; }, ms);
         }
-        if (joy) {
-          joy.addEventListener('pointerdown', function (e) {
-            e.preventDefault(); e.stopPropagation();
-            joyOn = true; joyId = e.pointerId;
-            try { joy.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-            joySet(e);
+
+        var micBtn = root.querySelector('[data-tom="talk"]');
+        var recording = false;
+
+        function startRec(e) {
+          if (e) e.preventDefault();
+          if (recording) return;
+          recording = true;
+          if (micBtn) micBtn.classList.add('is-on');
+          say('正在听…松开就学给你听');
+          pet.startTalking().catch(function (err) {
+            recording = false;
+            if (micBtn) micBtn.classList.remove('is-on');
+            say('麦克风打不开：' + (err && err.message ? err.message : '检查一下浏览器权限'), 4000);
           });
-          joy.addEventListener('pointermove', function (e) {
-            if (!joyOn || e.pointerId !== joyId) return;
-            e.preventDefault(); e.stopPropagation();
-            joySet(e);
+        }
+
+        function stopRec(e) {
+          if (e) e.preventDefault();
+          if (!recording) return;
+          recording = false;
+          if (micBtn) micBtn.classList.remove('is-on');
+          pet.stopTalking().then(function (okPlayed) {
+            say(okPlayed ? '它在学你说话…' : '这句没录到，再试一次', 2600);
           });
-          ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
-            joy.addEventListener(ev, function (e) {
-              if (e.pointerId !== joyId) return;
-              e.stopPropagation();
-              joyEnd();
-            });
-          });
+        }
+
+        if (micBtn) {
+          micBtn.addEventListener('pointerdown', startRec);
+          micBtn.addEventListener('pointerup', stopRec);
+          micBtn.addEventListener('pointerleave', function (e) { if (recording) stopRec(e); });
+          micBtn.addEventListener('pointercancel', stopRec);
+          micBtn.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') startRec(e); });
+          micBtn.addEventListener('keyup', function (e) { if (e.key === ' ' || e.key === 'Enter') stopRec(e); });
         }
 
         root.addEventListener('click', function (e) {
-          var c = e.target.closest('[data-cmd]');
-          if (c) { world.command(c.getAttribute('data-cmd')); return; }
-
-          var b = e.target.closest('[data-act]');
-          if (!b) return;
-          var act = b.getAttribute('data-act');
-
-          if (act === 'invite') {
-            var w = window.open(location.href, '_blank');
-            if (!w) UI.toast('浏览器拦截了新标签页，可以手动再开一个。');
-            else UI.toast('新开了一位访客，两边都能看到彼此。');
-          }
-          if (act === 'home') world.teleport();
-
-          if (act === 'swap') {
-            var list = St.all();
-            UI.modal({
-              title: '带上谁一起逛',
-              body: '<p class="fine" style="margin-bottom:12px">选一只跟着你走。别的访客也会带着自己的那一只。</p>' +
-                '<div class="park-pick">' + list.map(function (m) {
-                  return '<button class="park-pick__item' + (chosen && chosen.id === m.id ? ' is-on' : '') + '" data-pick="' + esc(m.id) + '" type="button">' +
-                    '<b>' + esc(m.name) + '</b><span>' + esc(m.plot) + ' · ' + esc(m.breed || S.SPECIES_LABEL[m.species] || '') + '</span></button>';
-                }).join('') + '</div>',
-              onMount: function (mr, close) {
-                mr.addEventListener('click', function (ev) {
-                  var btn = ev.target.closest('[data-pick]');
-                  if (!btn) return;
-                  var m = St.get(btn.getAttribute('data-pick'));
-                  if (!m) return;
-                  chosen = m;
-                  try { localStorage.setItem(MY_PET, m.id); } catch (err) { /* ignore */ }
-                  world.setPet(modelOf(m));
-                  if (petNameEl) petNameEl.textContent = m.name;
-                  close();
-                  UI.toast('换成了 ' + m.name + '。');
-                });
-              }
-            });
+          var btn = e.target.closest('[data-tom]');
+          if (!btn || btn === micBtn) return;
+          var act = btn.getAttribute('data-tom');
+          if (act === 'pat') { pet.pat(); say('它被摸得很舒服', 2200); }
+          else if (act === 'feed') { pet.feed(); say('它埋头吃起来了', 2400); }
+          else if (act === 'sleep') { pet.sleep(); say('它趴下睡了（再点一次叫醒）', 2600); }
+          else if (act === 'photo') {
+            if (!m.photoPetId) { pickPhotoPet(m); return; }
+            var nextPhoto = !(m.appearance === 'photo');
+            m.appearance = nextPhoto ? 'photo' : 'model';
+            St.update(m.id, { appearance: m.appearance });
+            pet.setMode(nextPhoto ? 'photo' : 'model');
+            btn.querySelector('span').textContent = nextPhoto ? '卡通形象' : '真实照片';
+            say(nextPhoto ? '换成它的真实照片了' : '回到插画形象', 2200);
           }
         });
 
-        var timer = setInterval(function () {
-          var n = world.count();
-          if (countEl) countEl.textContent = n > 0 ? '园中 ' + (n + 1) + ' 位访客' : '园中只有你（再开一个标签页试试）';
-        }, 600);
+        /* 键盘：空格 = 摸摸 */
+        function onKey(e) {
+          if (e.code === 'Space' && !recording) {
+            e.preventDefault();
+            pet.pat();
+          }
+        }
+        window.addEventListener('keydown', onKey);
 
-        root._destroy = function () {
-          clearInterval(timer);
-          world.destroy();
+        var origDestroy = root.__destroy;
+        root.__cleanup = function () {
+          window.removeEventListener('keydown', onKey);
+          pet.destroy();
         };
       }
     };
   }
 
-  /* =========================================================
-     关于
-     ========================================================= */
   function about() {
     var html = `
     <section class="page-head">
@@ -1596,7 +1331,6 @@
     memorial: memorial,
     studio: studio,
     play: play,
-    park: park,
     about: about,
     memCard: memCard,
     esc: esc

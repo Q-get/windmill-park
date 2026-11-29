@@ -48,7 +48,6 @@
       else if (r.name === 'memorial') page = window.Pages.memorial(r);
       else if (r.name === 'studio') page = window.Pages.studio(r);
       else if (r.name === 'play') page = window.Pages.play(r);
-      else if (r.name === 'park') page = window.Pages.park(r);
       else if (r.name === 'create') page = window.Wizard.create(r);
       else if (r.name === 'about') page = window.Pages.about(r);
       else page = notFound(r);
@@ -71,8 +70,8 @@
     destroyFn = view._destroy || null;
 
     // 导航高亮
-    var activeMap = { home: 'home', garden: 'garden', memorial: 'garden', studio: 'studio', about: 'about', park: 'park', play: 'garden' };
-    document.body.classList.toggle('is-play', r.name === 'play' || r.name === 'park');
+    var activeMap = { home: 'home', garden: 'garden', memorial: 'garden', studio: 'studio', about: 'about', play: 'garden' };
+    document.body.classList.toggle('is-play', r.name === 'play');
     var active = activeMap[r.name] || null;
     navLinks.querySelectorAll('a').forEach(function (a) {
       var route = a.getAttribute('data-route').replace('/', '') || 'home';
@@ -101,8 +100,8 @@
       home: '风车乐园 · 宠物乐园',
       garden: '乐园 · 风车乐园',
       studio: '模型工坊 · 风车乐园',
-      play: '草地 · 风车乐园',
-      park: '公共草地 · 风车乐园',
+      play: '和它玩 · 风车乐园',
+
       create: '建一间小屋 · 风车乐园',
       about: '关于 · 风车乐园'
     };

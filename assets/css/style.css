@@ -988,3 +988,66 @@ body.is-play .toast{bottom:96px}
   *{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
   .reveal{opacity:1;transform:none}
 }
+
+/* ===== 和它玩：Talking-Tom 式互动舞台 ===== */
+.tom{position:relative}
+.tom__stage{
+  position:relative;height:calc(100vh - 76px);min-height:560px;overflow:hidden;
+  background:linear-gradient(180deg,#F6F0E2 0%,#EFE6D2 60%,#E3D8C0 100%);
+}
+.tom__canvas{position:absolute;inset:0;display:block;touch-action:manipulation;cursor:pointer}
+.tom__top{
+  position:absolute;left:0;right:0;top:0;z-index:3;display:flex;align-items:center;gap:14px;
+  padding:18px 22px;pointer-events:none;
+}
+.tom__top > *{pointer-events:auto}
+.play__back{
+  display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;
+  background:rgba(255,253,248,.86);border:1px solid var(--line);font-size:12.5px;color:var(--ink-2);
+  transition:.25s;backdrop-filter:blur(6px);
+}
+.play__back:hover{border-color:var(--moss);color:var(--moss-deep)}
+.tom__who{display:flex;flex-direction:column;line-height:1.3}
+.tom__who b{font-family:var(--serif);font-size:16px;font-weight:400;letter-spacing:.08em}
+.tom__who span{font-size:11px;color:var(--muted);letter-spacing:.06em}
+.tom__status{
+  margin-left:auto;max-width:44%;font-size:12px;color:var(--ink-2);text-align:right;
+  background:rgba(255,253,248,.82);border:1px solid var(--line);border-radius:999px;
+  padding:8px 16px;backdrop-filter:blur(6px);
+}
+.tom__bar{
+  position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:3;
+  display:flex;align-items:center;gap:10px;padding:10px;border-radius:999px;
+  background:rgba(255,253,248,.9);border:1px solid var(--line);box-shadow:var(--shadow-m);
+  backdrop-filter:blur(8px);max-width:calc(100% - 32px);
+}
+.tom__btn{
+  display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:999px;
+  border:1px solid transparent;background:transparent;color:var(--ink-2);font-size:13px;
+  transition:.22s;white-space:nowrap;
+}
+.tom__btn:hover{background:var(--paper-2);border-color:var(--line)}
+.tom__btn svg{opacity:.75}
+.tom__btn--mic{
+  background:var(--moss-deep);color:#F7F3EA;padding:11px 22px;font-weight:500;
+  box-shadow:0 6px 18px rgba(42,64,52,.28);
+}
+.tom__btn--mic:hover{background:var(--moss);color:#fff}
+.tom__mic-dot{
+  width:8px;height:8px;border-radius:50%;background:#E9A0A0;box-shadow:0 0 0 0 rgba(233,160,160,.6);
+}
+.tom__btn--mic.is-on{background:#B5544E}
+.tom__btn--mic.is-on .tom__mic-dot{background:#fff;animation:micPulse 1s infinite}
+@keyframes micPulse{
+  0%{box-shadow:0 0 0 0 rgba(255,255,255,.65)}
+  70%{box-shadow:0 0 0 10px rgba(255,255,255,0)}
+  100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}
+}
+@media (max-width:720px){
+  .tom__status{display:none}
+  .tom__bar{gap:4px;padding:8px;bottom:14px}
+  .tom__btn{padding:8px 11px;font-size:12px}
+  .tom__btn span{display:none}
+  .tom__btn--mic span{display:inline}
+  .tom__btn--mic{padding:10px 16px}
+}

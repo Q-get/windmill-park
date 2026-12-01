@@ -39,3 +39,6 @@ tools/sf3d/sf3d.zip
 tools/sf3d/*.npz
 tools/sf3d/*.png
 tools/sf3d/*.jpg
+
+# 打包产物
+发布包/

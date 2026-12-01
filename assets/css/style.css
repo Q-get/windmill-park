@@ -1232,3 +1232,18 @@ body.is-play .toast{bottom:96px}
     linear-gradient(90deg,var(--paper) 0%,var(--paper) 28%,rgba(247,243,234,.82) 36%,rgba(247,243,234,.35) 44%,rgba(247,243,234,0) 54%),
     linear-gradient(0deg,rgba(247,243,234,.92) 0%,rgba(247,243,234,0) 16%);
 }
+
+/* ===== 2.5D：宠物 2D 立绘 ===== */
+.pet-billboard{
+  position:absolute;left:0;top:0;z-index:2;pointer-events:none;
+  transform-origin:50% 100%;will-change:transform;
+  filter:drop-shadow(0 6px 10px rgba(20,40,30,.28));
+}
+.pet-billboard svg{display:block;width:100%;height:100%}
+.pet-billboard.is-moving svg{animation:petBob .46s ease-in-out infinite}
+.pet-billboard.is-sleep{opacity:.92}
+@keyframes petBob{
+  0%,100%{transform:translateY(0) rotate(-1.2deg)}
+  50%{transform:translateY(-4%) rotate(1.2deg)}
+}
+@media (prefers-reduced-motion:reduce){ .pet-billboard.is-moving svg{animation:none} }

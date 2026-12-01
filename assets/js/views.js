@@ -129,6 +129,61 @@
   /* =========================================================
      首页
      ========================================================= */
+  /* ---------- 2.5D：宠物用 2D 立绘站在三维场景里 ---------- */
+  function mountPetBillboard(root, scene, model, opts) {
+    opts = opts || {};
+    if (!scene || !scene.billboard || !scene.project) return null;
+    scene.billboard(true);
+
+    var stage = root.querySelector('.stage');
+    if (!stage) return null;
+    var wrap = document.createElement('div');
+    wrap.className = 'pet-billboard';
+    wrap.innerHTML = window.Pet3D ? window.Pet3D.petSvg(model) : '';
+    var svg = wrap.querySelector('svg');
+    if (svg) {
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      svg.style.width = '100%';
+      svg.style.height = '100%';
+    }
+    stage.appendChild(wrap);
+
+    var raf = 0;
+    var lastFlip = 1;
+    function tick() {
+      raf = requestAnimationFrame(tick);
+      var pet = scene.pet ? scene.pet() : null;
+      if (!pet) return;
+      var p;
+      if (opts.anchor) p = opts.anchor(scene);
+      else p = scene.project(pet.x, 0.02, pet.z);
+      if (!p) return;
+      var height = (p.pxPerUnit || 40) * (opts.units || 2.0);
+      var flip = 1;
+      if (!opts.anchor && pet.heading != null) flip = Math.sin(pet.heading) < -0.15 ? -1 : 1;
+      if (flip !== lastFlip) {
+        lastFlip = flip;
+        wrap.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px) translate(-50%,-100%) scaleX(' + flip + ')';
+      } else {
+        wrap.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px) translate(-50%,-100%) scaleX(' + flip + ')';
+      }
+      wrap.style.height = height + 'px';
+      wrap.style.width = (height * 0.92) + 'px';
+      var moving = !opts.anchor && pet.action && pet.action !== 'sit' && pet.action !== 'sleep';
+      wrap.classList.toggle('is-moving', !!moving);
+      wrap.classList.toggle('is-sleep', !opts.anchor && pet.action === 'sleep');
+    }
+    tick();
+
+    return {
+      element: wrap,
+      destroy: function () {
+        cancelAnimationFrame(raf);
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      }
+    };
+  }
+
   /* ---------- 首页三维乐园 ---------- */
   function initPark3D(root) {
     var canvas = root.querySelector('#world');
@@ -619,6 +674,11 @@
             viewer.configure('material', MAT3D[model.material || 'color'] || 'color');
           }
         }
+        var board = viewer ? mountPetBillboard(root, viewer, model, {
+          units: 1.9,
+          anchor: function (sc) { return sc.project(0, -0.18, 0); }
+        }) : null;
+
         if (!viewer && canvas) {
           canvas.hidden = true;
           var fb = root.querySelector('.fallback');
@@ -968,6 +1028,8 @@
           sleep: '它趴下睡了', wake: '它醒了', head: '它被摸了摸头', belly: '它被你挠得直打滚',
           paw: '它伸出爪子', tail: '它甩了甩尾巴', walk: '它走过去看看'
         };
+        var billboard = mountPetBillboard(root, scene, model);
+
         var canvas = root.querySelector('#yard-world');
         if (canvas) {
           canvas.addEventListener('pet-reaction', function (e) {
@@ -1024,6 +1086,7 @@
         });
 
         root.__cleanup = function () {
+          if (billboard) billboard.destroy();
           if (voice) voice.destroy();
           if (scene && scene.leave) { try { scene.leave(); } catch (e) {} }
         };

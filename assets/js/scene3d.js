@@ -124,7 +124,7 @@
     const isPark = mode === "park";
     const hero = canvas.closest(".hero");
     const hotspot = canvas.closest(".stage").querySelector(".hotspot");
-    const state = {mode,light:[0,0,-.45,.86,.25,0],species:"dog",coat:"#bd804e",material:"color",px:0,pz:.4,target:[0,.4],action:"",actionAt:0};
+    const state = {mode,light:[0,0,-.45,.86,.25,0],species:"dog",coat:"#bd804e",material:"color",px:0,pz:.4,target:[0,.4],action:"",actionAt:0,billboard:false};
     const vertex = `
       attribute vec3 position, normal, paint;
       attribute float glow;
@@ -168,14 +168,15 @@
         float sunset = daylight;
         float moon = max(0., dot(norm, normalize(vec3(.54,.83,-.18))));
         float grain = fract(sin(dot(floor(world*58.),vec3(12.9,32.7,78.2)))*4375.4);
-        vec3 day = c * (.59 + .54*daylight) + vec3(.023,.029,.017);
-        vec3 dusk = c * (.44 + .59*sunset)*vec3(1.17,.89,.76) + vec3(.044,.031,.034);
+        vec3 day = c * (.72 + .34*daylight) + vec3(.020,.025,.016);
+        vec3 dusk = c * (.56 + .32*sunset)*vec3(1.13,.92,.82) + vec3(.042,.030,.032);
         vec3 night = c * (vec3(.20,.36,.49) + .38*moon) + vec3(.022,.042,.064);
         vec3 shade = mix(mix(day,dusk,sky.x),night,sky.y) + (grain-.5)*.035;
         float luma = dot(shade,vec3(.24,.64,.12));
         vec3 plaster = vec3(1.,.951,.849)*(.13+.96*luma);
         vec3 bronze = vec3(.92,.60,.29)*(.19+1.21*luma);
         shade += finish.x*(plaster-shade)+finish.y*(bronze-shade);
+        shade = mix(shade, floor(shade*6.0+.5)/6.0, .18);
         if (isPark>.5 && world.y<.075 && world.y>-.02 && emission==0.) {
           float shadow = max(castShadow(vec2(-4.18,-2.69),3.8,.73),castShadow(vec2(2.83,.68),1.9,.88));
           shadow = max(shadow,max(castShadow(vec2(6.05,.62),2.05,.83),castShadow(vec2(-2.15,3.72),2.2,.71)));
@@ -283,6 +284,7 @@
     let fadeLamp = 0, lampHome = cabins[0], lighting = state.light.slice(), clockReady = false, composition = 0;
     let mapProgress = 0, selectedPlot = "B-04", mapOccluded = false;
     let pet, petKey, hoverPart, hoverTurn = 0, gaze = 0, petRoot, petPose = "stand";
+    const cam = {right:[1,0,0],up:[0,1,0],front:[0,0,1],center:[0,0,0],size:[1,1],shift:[0,0],w:1,h:1};
     const finishes = {color:[0,0],plaster:[1,0],bronze:[0,1]};
     let finish=[0,0];
     let visible = true, frame = 0, lastTime = performance.now(), heading = .25;
@@ -423,6 +425,8 @@
       gl.uniform1f(uniforms.mapping,mapProgress);
       gl.uniform1f(uniforms.isPark,state.mode === "park" ? 1 : 0);
       gl.uniform1f(uniforms.clock,motion.matches ? 0 : (now % 600000)/1000);
+      cam.right=right; cam.up=up; cam.front=front; cam.center=center;
+      cam.size=[width,height]; cam.shift=shift; cam.w=w; cam.h=h;
       if (state.mode === "park") {
         gl.uniform4f(uniforms.lamp,lampHome.x,1,lampHome.z+.84*lampHome.scale,fadeLamp);
         const ripple = overBridge && motion.matches ? .59 : Math.min(1.5,(now-rippleAt)/840);
@@ -449,7 +453,7 @@
         if (state.mode === "model") {
           draw(podium);
           petRoot = [0,.37,0];
-          drawPet(petRoot,.10,now);
+          if (!state.billboard) drawPet(petRoot,.10,now);
         } else {
           draw(yard);
           const dx = state.target[0]-state.px, dz = state.target[1]-state.pz, distance = Math.hypot(dx,dz);
@@ -461,8 +465,10 @@
           }
           const jump = distance > .13 && !motion.matches ? Math.abs(Math.sin(now/80))*.09 : 0;
           petRoot = [state.px,jump,state.pz];
-          draw(petShadow,[state.px,0,state.pz],heading);
-          drawPet(petRoot,heading,now);
+          if (!state.billboard) {
+            draw(petShadow,[state.px,0,state.pz],heading);
+            drawPet(petRoot,heading,now);
+          }
           if (state.action === "ball") draw(ballShape,[state.target[0]+.46,0,state.target[1]]);
           if (state.action === "feed") draw(bowlShape,[state.px+Math.sin(heading)*.99,0,state.pz+Math.cos(heading)*.99]);
           if (state.action === "head" && now-state.actionAt < 1050) draw(heartShape,[state.px,1.73+(motion.matches ? 0 : (now-state.actionAt)/2800),state.pz],yaw);
@@ -686,6 +692,25 @@
         travel(returnView,560);
       },
       configure(name, value) { state[name] = value; invalidate(); },
+      /* 2.5D：把世界坐标投影到画布像素，供 2D 立绘定位 */
+      project(x, y, z) {
+        const p = [x-cam.center[0], y-cam.center[1], z-cam.center[2]];
+        const dot = (a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+        const ndcX = dot(p,cam.right)/cam.size[0] + cam.shift[0];
+        const ndcY = dot(p,cam.up)/cam.size[1] + cam.shift[1];
+        const depth = -dot(p,cam.front)/36;
+        const scaleY = (1/cam.size[1])*cam.h*0.5;
+        return {
+          x: (ndcX*0.5+0.5)*cam.w,
+          y: (1-(ndcY*0.5+0.5))*cam.h,
+          pxPerUnit: scaleY,
+          depth
+        };
+      },
+      pet() {
+        return { x: state.px, z: state.pz, heading, action: state.action, mode: state.mode };
+      },
+      billboard(on) { state.billboard = on !== false; invalidate(); return api; },
       act
     };
     if (!motion.matches) {

@@ -1114,3 +1114,70 @@ body.is-play .toast{bottom:96px}
   font-size:12.5px;color:var(--ink-2);transition:.22s;
 }
 .start2__species .opt.is-on{background:var(--moss-deep);border-color:var(--moss-deep);color:#F7F3EA}
+
+/* ===== 三维舞台（分幕体验版）：草地与模型台 ===== */
+.stage3d{position:relative}
+.stage3d .stage{
+  position:relative;isolation:isolate;overflow:hidden;
+  height:calc(100vh - 76px);min-height:560px;
+  background:radial-gradient(ellipse at 73% 39%,#a4ad72,#687d52 40%,#1c3a30 83%);
+  color:#fff9e6;
+}
+.mem-stage.stage{height:clamp(340px,42vw,470px);min-height:0;background:none;color:inherit}
+.mem-stage .mem-stage__canvas{position:relative;height:100%}
+.stage .sky{position:absolute;inset:0;z-index:-1;pointer-events:none;transition:opacity .9s}
+.sky-dusk{opacity:var(--dusk,0);background:radial-gradient(ellipse at 74% 40%,#b67750,#695c53 39%,#243a3a 79%)}
+.sky-night{opacity:var(--night,0);background:radial-gradient(ellipse at 72% 37%,#344e63,#193344 45%,#0a1825 83%)}
+.sky-night::before{
+  content:"";position:absolute;inset:0;opacity:.9;
+  background-image:radial-gradient(#fce8b1aa .7px,transparent 1.35px),radial-gradient(#e5eefe8a .5px,transparent 1.2px);
+  background-size:157px 131px,101px 149px;background-position:40px 14px,7px 62px;
+  -webkit-mask-image:linear-gradient(#000,transparent 72%);mask-image:linear-gradient(#000,transparent 72%)
+}
+.sky-night::after{
+  content:"";position:absolute;top:15%;right:17%;width:clamp(29px,4vw,63px);aspect-ratio:1;border-radius:50%;
+  box-shadow:-9px 5px 0 0 #fae2a8,-20px 7px 50px #f7d2a74b;transform:rotate(-24deg)
+}
+.stage::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,#081b1bdf,#0920209c 24%,transparent 55%),linear-gradient(0deg,#0a201dc7,transparent 23%);
+}
+.stage .world{width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y;position:relative;z-index:1}
+.stage .world:active{cursor:grabbing}
+.stage .fallback[hidden]{display:none!important}
+.stage .fallback{
+  position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:10px;text-align:center;
+  padding:40px;background:radial-gradient(ellipse,#507456,#243c33);z-index:2;
+}
+.stage .fallback p{font-size:13px;color:#dfe9d8}
+
+.stage3d__top{
+  position:absolute;left:0;right:0;top:0;z-index:3;display:flex;align-items:center;gap:14px;
+  padding:18px 22px;pointer-events:none;
+}
+.stage3d__top > *{pointer-events:auto}
+.stage3d__who{display:flex;flex-direction:column;line-height:1.3;color:#fff9e6}
+.stage3d__who b{font-family:var(--serif);font-size:16px;font-weight:400;letter-spacing:.08em}
+.stage3d__who span{font-size:11px;opacity:.72}
+.stage3d__status{
+  margin-left:auto;max-width:44%;font-size:12px;text-align:right;
+  background:rgba(12,30,26,.55);border:1px solid rgba(255,249,230,.18);border-radius:999px;
+  padding:8px 16px;color:#f2ecd9;backdrop-filter:blur(6px);
+}
+.stage3d__bar{
+  position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:3;
+  display:flex;align-items:center;gap:8px;padding:10px;border-radius:999px;flex-wrap:nowrap;justify-content:flex-start;
+  background:rgba(12,30,26,.62);border:1px solid rgba(255,249,230,.16);
+  backdrop-filter:blur(8px);max-width:calc(100% - 32px);overflow-x:auto;scrollbar-width:none;
+}
+.stage3d__bar::-webkit-scrollbar{display:none}
+.stage3d__bar .tom__btn{color:#f2ecd9;border-color:transparent;flex:0 0 auto;white-space:nowrap}
+.stage3d__bar .tom__btn:hover{background:rgba(255,249,230,.12);border-color:rgba(255,249,230,.2)}
+.stage3d__bar .tom__btn--mic{background:var(--moss-deep);color:#F7F3EA}
+@media (max-width:860px){
+  .stage3d__bar .tom__btn{font-size:12px;padding:7px 10px}
+  .stage3d__status{display:none}
+}
+
+/* 模型台不要那层压暗渐晕 */
+.mem-stage.stage::after{display:none}

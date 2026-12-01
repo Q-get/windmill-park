@@ -388,9 +388,10 @@
         </div>
 
         <div class="mem-hero">
-          <div class="mem-stage reveal${usePhoto ? ' mem-stage--photo' : ''}">
+          <div class="mem-stage stage reveal">
             <div class="mem-stage__floor" aria-hidden="true"></div>
-            <canvas class="mem-stage__canvas" id="statue" aria-label="${esc(m.name)}的形象"></canvas>
+            <canvas class="mem-stage__canvas world" id="model-world" aria-label="${esc(m.name)}的三维形象，可拖动旋转"></canvas>
+            <div class="fallback" hidden><strong>${esc(m.name)}的形象</strong><p>这台设备打不开三维画布，形象暂时用平面代替。</p></div>
             <div class="mem-stage__bar">
               <div class="seg" id="matSeg">
                 <button data-mat="color" class="${(model.material || 'stone') === 'color' ? 'is-on' : ''}">彩色</button>
@@ -508,22 +509,26 @@
       mount: function (root) {
         hydrate(root);
 
-        /* 形象插画 */
-        var canvas = root.querySelector('#statue');
+        /* 三维模型台 */
+        var MAT3D = { color: 'color', stone: 'plaster', bronze: 'bronze' };
+        var canvas = root.querySelector('#model-world');
         var viewer = null;
-        if (canvas && window.Pet3D && window.Pet3D.supported()) {
-          viewer = window.Pet3D.create(canvas, { autoRotate: true });
+        if (canvas) {
+          try { viewer = window.windmillScenes && window.windmillScenes.get('model'); } catch (e) { viewer = null; }
           if (viewer) {
-            viewer.setModel(model);
-            viewer.setMaterial(model.material || 'stone');
+            viewer.configure('species', model.species || 'dog');
+            viewer.configure('coat', model.coat || '#bd804e');
+            viewer.configure('material', MAT3D[model.material || 'color'] || 'color');
           }
         }
         if (!viewer && canvas) {
-          canvas.style.display = 'none';
-          var fallback = document.createElement('div');
-          fallback.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;padding:20px';
-          fallback.innerHTML = S.petBust(m.species, m.coat, { w: 220, h: 220 });
-          canvas.parentNode.insertBefore(fallback, canvas.nextSibling);
+          canvas.hidden = true;
+          var fb = root.querySelector('.fallback');
+          if (fb) fb.hidden = false;
+          var art = document.createElement('div');
+          art.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;padding:20px';
+          art.innerHTML = S.petBust(m.species, m.coat, { w: 220, h: 220 });
+          canvas.parentNode.insertBefore(art, canvas.nextSibling);
         }
         var seg = root.querySelector('#matSeg');
         if (seg) {
@@ -533,7 +538,7 @@
             seg.querySelectorAll('button').forEach(function (x) { x.classList.remove('is-on'); });
             b.classList.add('is-on');
             var mat = b.getAttribute('data-mat');
-            if (viewer) viewer.setMaterial(mat);
+            if (viewer) viewer.configure('material', MAT3D[mat] || 'color');
             if (m.mine) {
               m.model = m.model || {}; m.model.material = mat;
               St.update(m.id, { model: m.model });
@@ -611,7 +616,7 @@
         }
 
         root._viewer = viewer;
-        root._destroy = function () { if (viewer) viewer.destroy(); };
+        root._destroy = function () { if (viewer && viewer.leave) { try { viewer.leave(); } catch (e) {} } };
       },
       destroy: function () {}
     };
@@ -789,7 +794,7 @@
      草地 · 可走动的实体空间
      ========================================================= */
   /* =========================================================
-     和它玩（Talking Tom 式：一个会学你说话的宠物）
+     和它玩：三维陪伴草地（分幕体验版）
      ========================================================= */
   function play(route) {
     var m = St.get(route.id);
@@ -805,25 +810,35 @@
       species: m.species, coat: m.coat, pattern: m.pattern, body: m.body,
       collar: m.collar, collarColor: m.collarColor
     };
-    var usePhoto = false;
 
     var html = `
-    <section class="tom">
-      <div class="tom__stage" id="tomStage">
-        <div class="tom__top">
+    <section class="stage3d">
+      <div class="stage" id="playStage">
+        <div class="sky sky-dusk" aria-hidden="true"></div>
+        <div class="sky sky-night" aria-hidden="true"></div>
+        <canvas id="yard-world" class="world" tabindex="0"
+          aria-label="${esc(m.name)}的陪伴草地，点击宠物或地面与它互动"></canvas>
+        <div class="fallback" hidden><strong>陪伴草地</strong><p>这台设备打不开三维画布，可以回小屋看看它的照片。</p></div>
+
+        <div class="stage3d__top">
           <a class="play__back" href="#/memorial/${encodeURIComponent(m.id)}">${ICO('arrowLeft', 15)} 回到小屋</a>
-          <div class="tom__who"><b>${esc(m.name)}</b><span>${esc(St.plotLabel(m.plot))}</span></div>
-          <div class="tom__status" id="tomStatus">摸摸它，或者按住麦克风说句话，它会用怪声音学一遍</div>
+          <div class="stage3d__who"><b>${esc(m.name)}</b><span>${esc(St.plotLabel(m.plot))}</span></div>
+          <div class="stage3d__status" id="playStatus">点它、点草地，或者按住麦克风说句话</div>
         </div>
 
-        <div class="tom__bar" role="toolbar" aria-label="和它互动">
-          <button class="tom__btn tom__btn--mic" data-tom="talk" type="button" aria-label="按住说话">
+        <div class="stage3d__bar" role="toolbar" aria-label="和它互动">
+          <button class="tom__btn tom__btn--mic" data-act="talk" type="button" aria-label="按住说话">
             <span class="tom__mic-dot"></span><b>按住说话</b>
           </button>
-          <button class="tom__btn" data-tom="pat" type="button">${ICO('paw', 19)}<span>摸摸</span></button>
-          <button class="tom__btn" data-tom="feed" type="button">${ICO('bone', 19)}<span>喂食</span></button>
-          <button class="tom__btn" data-tom="sleep" type="button">${ICO('candle', 19)}<span>睡觉</span></button>
-          <button class="tom__btn" data-tom="photo" type="button">${ICO('camera', 19)}<span>按照片重做</span></button>
+          <button class="tom__btn" data-act="come" type="button">过来</button>
+          <button class="tom__btn" data-act="sit" type="button">坐下</button>
+          <button class="tom__btn" data-act="ball" type="button">扔球</button>
+          <button class="tom__btn" data-act="feed" type="button">喂食</button>
+          <button class="tom__btn" data-act="sleep" type="button">睡觉</button>
+          <button class="tom__btn" data-act="head" type="button">摸头</button>
+          <button class="tom__btn" data-act="belly" type="button">挠肚子</button>
+          <button class="tom__btn" data-act="paw" type="button">碰爪子</button>
+          <button class="tom__btn" data-act="tail" type="button">碰尾巴</button>
         </div>
       </div>
     </section>`;
@@ -831,18 +846,8 @@
     return {
       html: html,
       mount: function (root) {
-        var stage = root.querySelector('#tomStage');
-        var statusEl = root.querySelector('#tomStatus');
-        var hintDefault = '摸摸它，或者按住麦克风说句话，它会用怪声音学一遍';
-
-        if (!window.PetPlay) {
-          if (stage) stage.innerHTML = '<div class="play__fallback">互动组件没加载，刷新一下页面。</div>';
-          return;
-        }
-
-        var pet = window.PetPlay.create(stage, { model: model, mode: usePhoto ? 'photo' : 'model' });
-        pet.setModel(model);
-
+        var statusEl = root.querySelector('#playStatus');
+        var hintDefault = '点它、点草地，或者按住麦克风说句话';
         function say(text, ms) {
           if (!statusEl) return;
           statusEl.textContent = text;
@@ -850,32 +855,59 @@
           if (ms) say._t = setTimeout(function () { statusEl.textContent = hintDefault; }, ms);
         }
 
-        var micBtn = root.querySelector('[data-tom="talk"]');
-        var recording = false;
+        var scene = null;
+        try { scene = window.windmillScenes && window.windmillScenes.get('yard'); } catch (e) { scene = null; }
 
+        if (scene) {
+          var MAT = { color: 'color', stone: 'plaster', bronze: 'bronze' };
+          scene.configure('species', model.species || 'dog');
+          scene.configure('coat', model.coat || '#bd804e');
+          scene.configure('material', MAT[model.material] || 'color');
+        }
+
+        var LABEL = {
+          come: '它走过来了', sit: '它坐下了', ball: '球扔出去了', feed: '它埋头吃起来了',
+          sleep: '它趴下睡了', wake: '它醒了', head: '它被摸了摸头', belly: '它被你挠得直打滚',
+          paw: '它伸出爪子', tail: '它甩了甩尾巴', walk: '它走过去看看'
+        };
+        var canvas = root.querySelector('#yard-world');
+        if (canvas) {
+          canvas.addEventListener('pet-reaction', function (e) {
+            var k = e.detail;
+            if (LABEL[k]) say(LABEL[k], 2200);
+          });
+        }
+
+        /* 变声复读 */
+        var voice = window.VoiceRepeat ? window.VoiceRepeat.create({
+          onState: function (s) {
+            var mic = root.querySelector('[data-act="talk"]');
+            if (mic) mic.classList.toggle('is-on', s === 'recording');
+            if (s === 'recording') say('正在听…松开就学给你听');
+            if (s === 'talking') say('它在学你说话…', 2600);
+            if (s === 'idle') say(hintDefault);
+          }
+        }) : null;
+
+        var recording = false;
         function startRec(e) {
           if (e) e.preventDefault();
           if (recording) return;
           recording = true;
-          if (micBtn) micBtn.classList.add('is-on');
-          say('正在听…松开就学给你听');
-          pet.startTalking().catch(function (err) {
+          if (!voice) { say('这个浏览器不支持录音', 3000); recording = false; return; }
+          voice.start().catch(function (err) {
             recording = false;
-            if (micBtn) micBtn.classList.remove('is-on');
-            say('麦克风打不开：' + (err && err.message ? err.message : '检查一下浏览器权限'), 4000);
+            say('麦克风打不开：' + (err && err.message ? err.message : '检查浏览器权限'), 4000);
           });
         }
-
         function stopRec(e) {
           if (e) e.preventDefault();
           if (!recording) return;
           recording = false;
-          if (micBtn) micBtn.classList.remove('is-on');
-          pet.stopTalking().then(function (okPlayed) {
-            say(okPlayed ? '它在学你说话…' : '这句没录到，再试一次', 2600);
-          });
+          if (voice) voice.stop();
         }
 
+        var micBtn = root.querySelector('[data-act="talk"]');
         if (micBtn) {
           micBtn.addEventListener('pointerdown', startRec);
           micBtn.addEventListener('pointerup', stopRec);
@@ -886,28 +918,16 @@
         }
 
         root.addEventListener('click', function (e) {
-          var btn = e.target.closest('[data-tom]');
-          if (!btn || btn === micBtn) return;
-          var act = btn.getAttribute('data-tom');
-          if (act === 'pat') { pet.pat(); say('它被摸得很舒服', 2200); }
-          else if (act === 'feed') { pet.feed(); say('它埋头吃起来了', 2400); }
-          else if (act === 'sleep') { pet.sleep(); say('它趴下睡了（再点一次叫醒）', 2600); }
-          else if (act === 'photo') { pickPhotoPet(m); }
+          var btn = e.target.closest('[data-act]');
+          if (!btn || btn === micBtn || !scene) return;
+          var action = btn.getAttribute('data-act');
+          scene.act(action);
+          if (LABEL[action]) say(LABEL[action], 2200);
         });
 
-        /* 键盘：空格 = 摸摸 */
-        function onKey(e) {
-          if (e.code === 'Space' && !recording) {
-            e.preventDefault();
-            pet.pat();
-          }
-        }
-        window.addEventListener('keydown', onKey);
-
-        var origDestroy = root.__destroy;
         root.__cleanup = function () {
-          window.removeEventListener('keydown', onKey);
-          pet.destroy();
+          if (voice) voice.destroy();
+          if (scene && scene.leave) { try { scene.leave(); } catch (e) {} }
         };
       }
     };

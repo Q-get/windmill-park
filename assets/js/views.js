@@ -129,6 +129,77 @@
   /* =========================================================
      首页
      ========================================================= */
+  /* ---------- 首页三维乐园 ---------- */
+  function initPark3D(root) {
+    var canvas = root.querySelector('#world');
+    if (!canvas) return;
+    var scene = null;
+    try { scene = window.windmillScenes && window.windmillScenes.get('park'); } catch (e) { scene = null; }
+
+    var stages = Array.prototype.slice.call(root.querySelectorAll('.stage--hero'));
+    var timeEl = root.querySelector('#park-time');
+    var lightSel = root.querySelector('#light');
+    var localTime = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+    var phases = [
+      { key: 'morning', label: '早上', start: 5, at: 6.6, values: [.61, .09, -.91, .41, .20, .80] },
+      { key: 'late-morning', label: '上午', start: 8, at: 9.5, values: [.06, 0, -.61, .80, .32, .12] },
+      { key: 'noon', label: '中午', start: 11, at: 12, values: [0, 0, -.15, .99, .14, 0] },
+      { key: 'afternoon', label: '下午', start: 13, at: 15.1, values: [.24, 0, .62, .70, .29, .04] },
+      { key: 'dusk', label: '黄昏', start: 17, at: 17.7, values: [1, .15, .89, .30, .26, .22] },
+      { key: 'evening', label: '傍晚', start: 18.5, at: 19.7, values: [.49, .76, .60, .52, .16, .11] },
+      { key: 'night', label: '深夜', start: 22, at: 23.5, values: [0, 1, .49, .83, -.18, .06] }
+    ];
+    var midnight = phases[phases.length - 1];
+    var curve = [{ at: 0, values: midnight.values }];
+    phases.forEach(function (ph) { curve.push({ at: ph.at, values: ph.values }); });
+    curve.push({ at: 24, values: midnight.values });
+
+    function currentLight(now) {
+      var hour = now.getHours() + now.getMinutes() / 60;
+      var i = 0;
+      while (i < curve.length - 1 && curve[i + 1].at <= hour) i++;
+      var a = curve[i], b = curve[Math.min(i + 1, curve.length - 1)];
+      var span = Math.max(0.0001, b.at - a.at);
+      var t = Math.max(0, Math.min(1, (hour - a.at) / span));
+      t = t * t * (3 - 2 * t);
+      var phase = phases.slice().reverse().filter(function (ph) { return hour >= ph.start; })[0] || midnight;
+      return {
+        values: a.values.map(function (v, k) { return v + (b.values[k] - v) * t; }),
+        label: phase.label + ' · ' + localTime.format(now)
+      };
+    }
+
+    function applyLight() {
+      var preview = lightSel ? phases.filter(function (ph) { return ph.key === lightSel.value; })[0] : null;
+      var frame = preview ? { values: preview.values, label: preview.label } : currentLight(new Date());
+      var v = frame.values;
+      stages.forEach(function (st) {
+        st.style.setProperty('--dusk', v[0]);
+        st.style.setProperty('--night', v[1]);
+      });
+      if (timeEl) timeEl.textContent = frame.label;
+      if (scene) scene.light(v);
+    }
+
+    applyLight();
+    if (lightSel) lightSel.addEventListener('change', applyLight);
+    var clock = setInterval(applyLight, 60000);
+
+    /* 进小屋：引擎按门牌号给 id，能在本机找到对应小屋就进去，否则去乐园 */
+    function visit(id) {
+      var list = St.all();
+      var target = list.filter(function (m) { return m.plot === id; })[0];
+      if (target) { location.hash = '#/memorial/' + encodeURIComponent(target.id); return; }
+      location.hash = '#/garden';
+    }
+    var hotspot = root.querySelector('#hotspot');
+    if (hotspot) hotspot.addEventListener('click', function () { visit(hotspot.getAttribute('data-home')); });
+    if (canvas) canvas.addEventListener('visit-home', function (e) { visit(e.detail); });
+
+    root.__cleanup = function () { clearInterval(clock); };
+  }
+
   function home() {
     var list = St.all().slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
     var featured = list.slice(0, 4);
@@ -142,7 +213,31 @@
 
     var html = `
     <section class="hero">
-      <div class="hero__art">${S.parkScene()}</div>
+      <div class="hero__art hero__art--3d">
+        <div class="stage stage--hero" id="homeStage">
+          <div class="sky sky-dusk" aria-hidden="true"></div>
+          <div class="sky sky-night" aria-hidden="true"></div>
+          <canvas id="world" class="world" tabindex="0"
+            aria-label="三维乐园，拖动环视；悬停或轻点小屋可以进去看看"></canvas>
+          <div class="fallback" hidden><strong>风车草坡</strong><p>这台设备打不开三维画布，可以往下看看门牌和它的小屋。</p></div>
+          <div class="stage-top">
+            <span id="park-time" class="stage-caption"></span>
+            <label class="light-picker"><span class="sr-only">光照</span>
+              <select id="light">
+                <option value="live">跟随现实</option>
+                <option value="morning">早上</option>
+                <option value="late-morning">上午</option>
+                <option value="noon">中午</option>
+                <option value="afternoon">下午</option>
+                <option value="dusk">黄昏</option>
+                <option value="evening">傍晚</option>
+                <option value="night">深夜</option>
+              </select>
+            </label>
+          </div>
+          <button type="button" id="hotspot" class="hotspot" hidden><i aria-hidden="true"></i><span></span></button>
+        </div>
+      </div>
       <div class="hero__veil"></div>
       <div class="hero__inner">
         <div class="hero__copy">
@@ -245,7 +340,10 @@
 
     return {
       html: html,
-      mount: function (root) { hydrate(root); }
+      mount: function (root) {
+        hydrate(root);
+        initPark3D(root);
+      }
     };
   }
 
